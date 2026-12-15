@@ -4522,7 +4522,7 @@ function place(item, x, y, clicked){
     // (r.ghostNear, room 224, r224a-wobbly3 s0007-s0062: a click one square off his green shape (a child's hand, the wobbly persona) was
     // refused again and again beside the shape he was aiming at. Holding dust or a block, a click on a square touching its green shape
     // puts it ON the shape (the nearest, straight before corner))
-    if (gs.length){ gs.sort((p, q) => (Math.abs(p.x - x) + Math.abs(p.y - y)) - (Math.abs(q.x - x) + Math.abs(q.y - y))); x = gs[0].x; y = gs[0].y; } }
+    if (gs.length){ const md = p => Math.abs(p.x - x) + Math.abs(p.y - y); gs.sort((p, q) => md(p) - md(q)); if (!(r.choice && gs[1] && md(gs[0]) === md(gs[1]))){ x = gs[0].x; y = gs[0].y; } } }   // (r.choice: a click as near to one shape as to the other snaps to neither: the choice is his)
   if (item !== 'pick' && inb(x, y) && isPit(x, y)){ const q = cellPos(x, y); if (inFP() && Math.hypot(q.x - P.x, q.z - P.z) > 6) return false;   // (a far click over a gap says nothing: LEO read "Dust needs a floor" at range as being about the wire he aimed at; script-pass 28)
     sfx.nope(); showToast(item === 'dust' ? 'Dust needs a floor under it! It can\'t go over a gap.' : 'There\'s no floor there!'); return false; }
   const p = plan(item, x, y, clicked); if (!p) return false;
@@ -4538,7 +4538,8 @@ function place(item, x, y, clicked){
   if (SOLID.has(p.t) && wouldTrap(x, y)){ sfx.nope(); showToast('That would shut you in! Put it somewhere else.'); return false; }
   if (cur) return false;   // hints only SHOW where things go: they never replace a block
   { const r = A.on && A.rt && A.rt.room; if (r && r.noBuild && !A.solved.has(r.id) && roomOf(x, y) === r){ sfx.nope(); showToast(NO_BUILD_SAY); return false; } }   // (r.noBuild, ride 310: built whole, nothing of his goes down)
-  { const r = A.on && A.rt && A.rt.room, s0 = r && r.oneSpot && !A.solved.has(r.id) && r.sol[0];
+  { const r = A.on && A.rt && A.rt.room, s0 = r && r.oneSpot && !A.solved.has(r.id) && (choiceAt(r, x, y) || r.sol[0]);   // (r.choice: any shape of the choice takes his piece, choiceAt)
+    { const ci = s0 && r.choice && p.t === s0.t && x === s0.x && y === s0.y && choiceIn(r); if (ci) choiceLift(r, ci, true); }   // (his piece moved from the other gate's shape onto this one)
     // (r.onlyOne, rides 306-307, a3r306-beeline1 s0002-s0036: his dust went down beside the running clock and stopped it. In a ride built
     // but for one piece, only that piece goes down in it, and only ON its green shape; anything else is refused and his piece is handed back)
     if (s0 && r.onlyOne && p.t !== s0.t && !(x === s0.x && y === s0.y) && roomOf(x, y) === r){ sfx.nope(); if (!at(s0.x, s0.y)) flashCell([s0.x, s0.y], 3000); handOff(s0.t); const it = ITEMS.find(i => i.id === s0.t); showToast(ONLY_ONE_SAY(it ? it.name : s0.t)); return false; }
@@ -4579,7 +4580,7 @@ function place(item, x, y, clicked){
   // the hint wanted it stuck on a block, or facing another way: say how to aim it (the rules stay Minecraft's)
   const faced = A.on && (FACE_PARTS.has(p.t) || FACE_HANG.has(p.t)) && faceSay(c, gh);   // facing (or hanging) differently from the room's answer: the room's host says why + a glowing square (every act)
   if (!faced && gh && gh.t === p.t && FACE_HANG.has(p.t) && (gh.attach ?? -1) !== p.attach) showToast((gh.attach ?? -1) < 0 ? 'Tap the FLOOR to stand it up on its own.' : 'To stick it on the block, tap the SIDE of the block.');
-  else if (!faced && A.on && gh && gh.t === p.t && (!('dir' in gh) || (gh.dir || 0) === p.dir) && !(gh.mesh && gh.mesh.userData.pathSq) && L && (legsRoom() || !L.yesSaid)){ L.yesSaid = true; showToast(legsRoom() && p.t === 'stone' ? LEGS_YES_STONE : 'Yes! That piece goes there.'); }   // (wip/jungle-nav: once a room, never on a glowing path square: Novice run SAM round 2 heard "Yes!" ten times running and stopped thinking. The Legs keep theirs each time)   // (round 32, legs-run33h s0054: his block went on the BLUE square, off the top of his screen, and "That piece goes there" never said where it was)   // (c19 broke a right piece: nothing said it was right)
+  else if (!faced && A.on && gh && gh.t === p.t && (!('dir' in gh) || (gh.dir || 0) === p.dir) && !(gh.mesh && gh.mesh.userData.pathSq) && L && (legsRoom() || !L.yesSaid) && !(A.rt && A.rt.room && A.rt.room.choice)){ L.yesSaid = true; showToast(legsRoom() && p.t === 'stone' ? LEGS_YES_STONE : 'Yes! That piece goes there.'); }   // (wip/jungle-nav: once a room, never on a glowing path square: Novice run SAM round 2 heard "Yes!" ten times running and stopped thinking. The Legs keep theirs each time)   // (round 32, legs-run33h s0054: his block went on the BLUE square, off the top of his screen, and "That piece goes there" never said where it was)   // (c19 broke a right piece: nothing said it was right)
   else if (!faced && A.on && !gh && L && L.ghosts && L.ghosts.some(g => g.t === p.t && g.mesh && g.mesh.visible && !ghostFilled(g) && Math.max(Math.abs(g.x - x), Math.abs(g.y - y)) === 1)){ /* (integration: only a near miss takes this branch, so wip/touch's lone-dust line below can speak) */ const g2 = L.ghosts.find(g => g.t === p.t && g.mesh && g.mesh.visible && !ghostFilled(g) && Math.max(Math.abs(g.x - x), Math.abs(g.y - y)) === 1);
     if (g2){ flashCell([g2.x, g2.y], 3000); showToast(legsNearly(g2) || 'Nearly! One square off. Put it ON the MINT green shape instead.'); } }   // (a near miss says where: legs-run14h, s0038, the block landed in front of its ghost, no word. My words)
   else if (A.on && p.t === 'dust' && !gh && !tut && !legsRoom() && !dustJoined(x, y) && (A.clock || 0) - (A.unjoinedAt || -1e9) > 20000){ A.unjoinedAt = A.clock || 0; showToast('That dust touches nothing. Power can\'t reach it!'); }   // dust on its own, touching nothing: say so, gently and not often (tester PRIYA: "dust placed in the wrong spot silently")   (integration: not in the Landing Legs, whose own lines say what each dust does: wip/finale rounds 30, 33)
@@ -5297,17 +5298,22 @@ function onGhostTorchClick(cx, cy, h){
 // (r.oneSpot, 219, x219e-impatient4 s0015-s0028: from beside the BLUE cart, his click on the Repeater's green shape met the gold rail in
 // front of it and did nothing, with no word. Holding his piece, a click whose line meets its shape puts it ON the shape, unless something
 // solid that is not a rail, a cart or dust stands nearer on the line)
-function oneSpotClick(cx, cy){ const r = A.rt && A.rt.room, s0 = r && r.oneSpot && !A.solved.has(r.id) && r.sol && r.sol[0]; if (!s0 || !inFP() || !ITEMS[sel] || ITEMS[sel].id !== s0.t || at(s0.x, s0.y)) return false;
-  const o = camera.position; _gr.set(o, clickRay(cx, cy).normalize()); const p = cellPos(s0.x, s0.y), y0 = floorAt(s0.x, s0.y); _gb.min.set(p.x - .55, y0 - .05, p.z - .55); _gb.max.set(p.x + .55, y0 + .7, p.z + .55);
-  if (!_gr.intersectBox(_gb, _gv)) return false; const t = _gv.distanceTo(o); if (t > REACH*2) return false;
-  const h = pick(cx, cy, true); if (h && h.point && h.point.distanceTo(o) < t - .3 && h.cell && !(isRail(h.cell) || h.cell.t === 'dust') && !(h.cell.x === s0.x && h.cell.y === s0.y) && !(h.cell.locked && ['repeater', 'button', 'plate'].includes(h.cell.t) && Math.abs(h.cell.x - s0.x) + Math.abs(h.cell.y - s0.y) === 1)) return false;   // (a low built part right beside the shape is looked over, not a wall: room 410's built repeater in front of his)
-  swing(); placeSay(s0.t, s0.x, s0.y, null); syncVisuals(); return true; }
+function oneSpotClick(cx, cy){ const r = A.rt && A.rt.room, s1 = r && !A.solved.has(r.id) && (r.oneSpot ? r.sol && r.sol[0] : r.ghostOne && L && L.ghosts.find(g => g.keep)); if (!s1   /* (r.ghostOne, room 29: the one shape that is up) */ || !inFP() || !ITEMS[sel] || ITEMS[sel].id !== s1.t || at(s1.x, s1.y)) return false;
+  const o = camera.position, ray = clickRay(cx, cy).normalize(), h = pick(cx, cy, true); let far = false;
+  // (r.choice: the nearest shape of the choice on the click's line takes it)
+  const hitT = s0 => { _gr.set(o, ray); const p = cellPos(s0.x, s0.y), y0 = floorAt(s0.x, s0.y); _gb.min.set(p.x - .55, y0 - .05, p.z - .55); _gb.max.set(p.x + .55, y0 + .7, p.z + .55);
+    if (!_gr.intersectBox(_gb, _gv)) return -1; const t = _gv.distanceTo(o); if (t > REACH*2){ far = true; return -1; }
+    if (h && h.point && h.point.distanceTo(o) < t - .3 && h.cell && !(isRail(h.cell) || h.cell.t === 'dust') && !(h.cell.x === s0.x && h.cell.y === s0.y) && !(h.cell.locked && ['repeater', 'button', 'plate'].includes(h.cell.t) && Math.abs(h.cell.x - s0.x) + Math.abs(h.cell.y - s0.y) === 1)) return -1; return t; };   // (a low built part right beside the shape is looked over, not a wall: room 410's built repeater in front of his)
+  const spots = (r.choice && !choiceIn(r) ? [s1].concat(r.choice.filter(q => !at(q.x, q.y))) : [s1]).map(q => [q, hitT(q)]).filter(q => q[1] >= 0).sort((a, b) => a[1] - b[1]);
+  if (!spots.length){ if (far && r.choice){ sfx.nope(); showToast(ONESPOT_FAR); return true; } return false; }   // (r3a317-wobbly3 s0002-s0004: a click on a far shape did nothing, with no word)
+  swing(); placeSay(s1.t, spots[0][0].x, spots[0][0].y, null); syncVisuals(); return true; }
 function onGhostMiss(say){ const r = A.on && A.rt && A.rt.room; if (!r || !(r.onGhost || (r.oneSpot && r.keepGhost)) || A.solved.has(r.id) || !L || !L.ghosts || !ITEMS[sel]) return null;
   const up = L.ghosts.filter(g => g.keep && !(at(g.x, g.y) && at(g.x, g.y).t === g.t)); if (!up.length) return null;
   const item = ITEMS[sel].id, mine = up.find(g => g.t === item), g0 = mine || up[0], nm = (ITEMS.find(i => i.id === g0.t) || {}).name || g0.t, T = item === 'torch' && onGhostTorchShape();
   if (say) flashCell(T ? [T.bx, T.by] : [g0.x, g0.y], 3000);
   return T ? ONGHOST_MISS_TORCH_F() : mine ? ONGHOST_MISS(nm) : ONGHOST_MISS_FIRST(nm); }
 const ONGHOST_MISS_TORCH_F = () => { const u = useWord(); return `Not there! ${u[0].toUpperCase() + u.slice(1)} the Stone Block with the green torch shape. Your torch hangs on it.`; };   /* (useWord: click / tap / press on the TV: the script session, 1 Dec) */   // (PLACEHOLDER, for the script session: key onGhost.miss.torch, docs/reviews/word-lists/requests-r222.md)
+const ONESPOT_FAR = 'Too far away! Walk right up to the green shape first.';   // (PLACEHOLDER, oneSpot.far: docs/reviews/word-lists/requests-r3.md)
 const ONGHOST_MISS = nm => `Not there! Put the ${nm} ON the see-through green shape.`;   // (PLACEHOLDER, key onGhost.miss)
 const ONGHOST_MISS_FIRST = nm => `Not there! First a ${nm}, on the see-through green shape.`;   // (PLACEHOLDER, key onGhost.miss.first)
 // a room's faint guide shapes (220, 206's new block and torch) take a click like a ghost does: holding that piece, it goes ON the shape,
@@ -7307,6 +7313,7 @@ function placeCanon(r, slot){
   if (slot === 2 && TEMPLE_LAYOUT[2] && r.box.x1 === TEMPLE_LAYOUT[2].box.x1 && r.exit && !mir && r.exit[1] + 2 < r.box.y1) r.exit = [r.exit[0], r.exit[1] + 2];   // (and room 2's, on room 3's door row)
   if (r.doorOut) r.out = [r.exit.slice()];   // the thing you want to happen IS the circuit's output: power the door itself
   r.fixed = (r.fixed || []).map(C); r.loose = (r.loose || []).map(C); r.sol = (r.sol || []).map(C); r.naive = (r.naive || []).map(C);
+  if (r.choice) r.choice = r.choice.map(o => Object.assign(C(o), o.wpFixed ? {wpFixed:o.wpFixed.map(P2)} : {}));   // (r.choice: the other green shapes of a choice room, choiceIn)
   if (!r.doorOut) r.out = (r.out || []).map(P2); if (r.inputs) r.inputs = r.inputs.map(P2);
   if (r.playBeat) r.playBeat = Object.assign({}, r.playBeat, {inputs:r.playBeat.inputs.map(P2), out:P2(r.playBeat.out)});
   r.walls = (r.walls || []).map(P2); r.bridge = (r.bridge || []).map(P2); r.chan = (r.chan || []).map(P2); if (r.wayOpen) r.wayOpen = r.wayOpen.map(P2);   // (wayOpen: floor a room's shape keeps open, shapeKeep)   // (chan: the kerbs of a CHANNEL, setupRoomCells)
@@ -7418,25 +7425,35 @@ const FUN_ROOMS = [
     mc:'A Minecraft redstone clock: a torch on a block, its power looping back into the block through a repeater. Set the repeater slow, or the torch burns out!',
     naive:[D(4,5)],
     sol:[K('repeater',4,5,{dir:0,delay:2})] },
-  { id:305, name:'The Hall of Mirrors', give:['dust'], check:'table', inputs:[[1,2],[1,6]], out:[[8,3],[8,6]], fn:(a, b) => [a && b, !(a && b)],
-    teaches:['NAND'], uses:['AND','INVERTER'], step:'inside', understand:['diagnose'], understandNote:'reading a working machine to find where the answer already is',   // the learning gate (test-concepts.js)
+  { id:305, name:'The Hall of Mirrors', give:['dust'], check:'table', inputs:[[1,2],[1,6]], out:[[9,2],[8,3]], fn:(a, b) => [a && b, !(a && b)],
+    teaches:['NAND'], uses:['AND','INVERTER'], step:'memory', understand:['predict'], understandNote:'two green shapes, two gates: he picks the wire he thinks is the mirror\'s, the chart tests it, and the Captain names the gate he made',   // the learning gate (test-concepts.js)
     outHead:'<th>real</th><th>mirror</th>',
     // (2 Dec, docs/stuck-points.md 'Act 3 audit 301-310': a3r305-beeline1 42 / 3 Hints, -wobbly5 49 / 3 Hints: the empty gold squares not
     // told apart, dust clicks with no visible result, LEVER B out of the first look, the chart's crosses meant nothing. The pattern: all
     // built and FIXED but the middle wire's LAST dust INTO the mirror lamp, a see-through green block from the start (keepGhost, oneSpot,
     // ghostNear, onlyOne, slotName); the chart waits for it (buildFirst); after each ticked mix Barold points at HIS dust and the middle
     // wire and says what the middle wire did, in a talk box (wirePoint, wpTalk))
-    fixed:[K('lever',1,2),K('lever',1,6),D(2,2),D(2,6),K('stone',3,2),K('stone',3,6),K('torch',4,2,{attach:3}),K('torch',4,6,{attach:3}),...col(5,2,6),D(6,4),K('stone',7,4),K('torch',7,3,{attach:2}),K('lamp',8,3,{tag:'REAL'}),K('lamp',8,6,{tag:'MIRROR'}),D(6,6)],   // (PLACEHOLDER, ride305.tags REAL / MIRROR)
-    keepGhost:true, oneSpot:true, onlyOne:true, slotName:true, ghostNear:true, buildFirst:true, wirePoint:true, wpPoint:true, wpWire:[0], wpFixed:[[5,4],[5,5],[5,6],[6,6]], faceAt:[6,5], facePitch:-.25,
+    // (14 Dec, Learning R3, docs/learning-reviews.md: the NAND from MEMORY, as a choice (r.choice). The AND is built whole and FIXED, its
+    // last torch on the block's far face. The MIRROR lamp stands between two green shapes: one takes the MIDDLE wire INTO it (NAND, the
+    // ride's gate), the other takes the LAST torch's power INTO it (a second AND, the real lamp again). The world shows the answer: with no
+    // lever on, the middle wire glows and the last torch is dark)
+    fixed:[K('lever',1,2),K('lever',1,6),D(2,2),D(2,6),K('stone',3,2),K('stone',3,6),K('torch',4,2,{attach:3}),K('torch',4,6,{attach:3}),...col(5,1,6),...row(1,6,9),K('stone',10,1),K('torch',10,2,{attach:0}),K('lamp',9,2,{tag:'REAL'}),D(10,3),K('lamp',8,3,{tag:'MIRROR'}),D(6,3)],   // (PLACEHOLDER, ride305.tags REAL / MIRROR)
+    keepGhost:true, oneSpot:true, onlyOne:true, slotName:true, ghostNear:true, buildFirst:true, wirePoint:true, wpPoint:true, wpWire:[0], wpFixed:[[5,4],[5,3],[6,3]], faceAt:[8,3], facePitch:-.25,
+    choice:[{x:9, y:3, gate:'AND', wpFixed:[[10,3]], fn:(a, b) => [a && b, a && b],
+      say:['You made a second AND! The LAST torch\'s power runs INTO the mirror too. It lights only with BOTH levers, like the real lamp.', 'A mirror shows it BACKWARDS: NOT both. Here is your dust back. Try the other green shape!'],   // (PLACEHOLDER, ride305.choice.and.1 / .2)
+      hint:'That makes an AND: the mirror lights only with BOTH levers, the same as the real lamp. The mirror needs the OPPOSITE: NOT both.'}],   // (PLACEHOLDER, ride305.choice.and.hint)
     wpTalk:r => { const on = r.inputs.map(([x, y]) => { const c = at(x, y); return !!(c && c.on); });
       return [on[0] && on[1] ? 'Each lever put out ITS torch. BOTH torches OUT: nothing on the middle wire, nothing INTO the mirror. OFF!' : !on[0] && !on[1] ? 'No lever: BOTH torches ON. Their power joins on the middle wire, along YOUR dust, INTO the mirror. ON!' : `${on[0] ? 'This' : 'That'} lever put out ITS torch, but the OTHER torch is still ON. Its power runs along YOUR dust, INTO the mirror. ON!`]; },   // (PLACEHOLDER, ride305.point.both / .other)
-    goal:'MIRROR lamp: the OPPOSITE of the real one. The middle wire is the answer: one dust on the green shape, INTO the mirror!',   // (PLACEHOLDER, ride305.goal: docs/reviews/word-lists/requests-act3r.md)
+    goal:'MIRROR lamp: the OPPOSITE of the real one. Two green shapes, two wires INTO the mirror. Which one? Put your dust on ONE.',   // (PLACEHOLDER, ride305.goal: docs/reviews/word-lists/requests-r3.md)
     hello:'The Hall of Mirrors! Everyone looks like a pirate in th— like a NORMAL PERSON. The mirror lamp should be the real one, backwards.',
-    hint:'Put dust on the see-through green shape: the middle wire INTO the mirror lamp.',   // (PLACEHOLDER, ride305.hint)
+    hint:'The mirror must be ON when the real lamp is OFF. Look at the two green shapes now. Which one touches a wire that GLOWS?',   // (PLACEHOLDER, ride305.hint)
+    choiceHint2:'One shape takes the LAST torch\'s power: the same as the real lamp. The other takes the MIDDLE wire, before the last torch.',   // (PLACEHOLDER, ride305.hint.2)
+    choiceHint3:'This one! The MIDDLE wire. Put your dust on the flashing green shape.',   // (PLACEHOLDER, ride305.hint.3)
+    hintBuilt:'Your dust is in! Now try every mix of the two levers, and watch the mirror.',   // (PLACEHOLDER, ride305.hint.built)
     win:'The middle of an AND is a NAND: that wire is ON unless BOTH levers are on. The real lamp, backwards! The answer hid inside.',
     mc:'Inside every three-torch Minecraft AND gate there\'s a NAND gate: the wire where the first two torches join.',
     naive:[],
-    sol:[D(7,6)] },
+    sol:[D(7,3)] },
   { id:306, name:'The Chip Shop Sign', give:['torch'], check:'alt', out:[[5,3],[3,5]],
     teaches:['INVERTER'], uses:['CLOCK'], step:'inside', understand:['none-yet'],   // the learning gate (test-concepts.js)
     // (2 Dec, docs/stuck-points.md 'Act 3 audit 301-310' and 'Rides 306-307': a3r306-beeline1 93 / 8 Hints / WOULD QUIT x2, a3r306-wobbly5
@@ -7641,24 +7658,38 @@ const FUN_ROOMS = [
     mc:'Repeaters with different delays set things off one after another in Minecraft: perfect for traps and shows.',
     naive:[D(4,7)],
     sol:[K('repeater',4,7,{dir:1,delay:3})] },
-  { id:317, part:4, name:'Ghost Train 5: The Junctions', give:['dust','stone','torch'], check:'table', inputs:[[1,1],[1,6]], out:[[6,3],[8,6]], faceAt:[6,4], fn:(a, b) => [a || b, !(a || b)],   // (faceAt: the lamp and the junction in the first view)
-    teaches:['OR','NOR'], uses:['INVERTER','RAILS'], step:{OR:'fix', NOR:'inside'}, understand:['none-yet'],   // the learning gate (test-concepts.js)
+  { id:317, part:4, name:'Ghost Train 5: The Junctions', give:['dust','stone','torch'], check:'table', inputs:[[1,1],[1,3]], out:[[6,3],[6,-1]], fn:(a, b) => [a || b, !(a || b)],
+    teaches:['OR','NOR'], uses:['INVERTER','RAILS'], step:{OR:'fix', NOR:'memory'}, understand:['compare'], understandNote:'two green shapes, two gates: he picks one, the chart runs on it and the Captain names the gate he made and why the ride needs the other',   // the learning gate (test-concepts.js)
     inHead:'<th>BAT</th><th>SKULL</th>', outHead:'<th>points</th><th>TREASURE</th>',   // (the targets are named, never left/right: Tom's rule)
-    // (13 Dec, docs/stuck-points.md 'Act 3 audit 314-320'. The winning pattern (210, 211: built but the join): both targets' wires, the
-    // points' wire and the TREASURE block and torch built and FIXED; his ONE piece the dust that JOINS the SKULL wire onto the BAT wire, a
-    // mint ghost from the start (keepGhost, oneSpot, ghostNear, onlyOne, slotName); the chart waits for it (buildFirst); after each ticked
-    // mix Barold walks to HIS dust and says where the power went, in a talk box (wirePoint, wpTalk))
-    fixed:[K('lever',1,1,{tag:'BAT'}),K('lever',1,6,{tag:'SKULL'}),K('rail',6,3),K('rail',6,4),K('rail',6,5),K('rail',4,3),K('rail',5,3),K('rail',7,3),K('rail',8,3),D(2,1),D(3,1),D(4,1),D(5,1),D(6,1),D(6,2),D(2,6),D(2,5),D(2,4),D(2,3),D(3,6),D(4,6),D(5,6),K('stone',6,6),K('torch',7,6,{attach:3}),K('lamp',8,6,{tag:'TREASURE'})],   // (PLACEHOLDER, ride317.tag)
-    keepGhost:true, oneSpot:true, onlyOne:true, slotName:true, ghostNear:true, buildFirst:true, wirePoint:true, wpPoint:true, wpWire:[0], wpFixed:[[2,1],[2,3]], faceAt:[6,3],   /* (guard room-read: the TREASURE lamp in the door view with the shape) */
+    // (13 Dec, docs/stuck-points.md 'Act 3 audit 314-320': built but ONE piece, a mint ghost from the start (keepGhost, oneSpot, ghostNear,
+    // onlyOne, slotName); the chart waits for it (buildFirst); after each ticked mix the host walks to HIS dust and says where the power
+    // went, in a talk box (wirePoint, wpTalk).
+    // 14 Dec, Learning R3 (docs/learning-reviews.md): the NOR from MEMORY, as a choice (r.choice). Both targets' wires, their join, the
+    // block the joined wire runs INTO and its torch are built and FIXED, in the wing facing the way in. The TREASURE lamp stands between
+    // two green shapes: one takes the TORCH's wire INTO it (NOR, the ride's gate), the other takes the targets' own wire INTO it (OR). The
+    // world shows the answer: with no target hit the torch's wire glows and the targets' wire is dark)
+    fixed:[K('lever',1,1,{tag:'BAT'}),K('lever',1,3,{tag:'SKULL'}),K('rail',6,3),K('rail',6,4),K('rail',6,5),K('rail',4,3),K('rail',5,3),K('rail',7,3),K('rail',8,3),...row(1,2,6),D(6,2),D(2,3),D(2,2),
+      D(2,0),K('stone',2,-1),K('torch',3,-1,{attach:3}),D(4,-1),K('lamp',6,-1,{tag:'TREASURE'})],
+    // (round b, r3a317-beeline1 NOT PASSED at 94, -impatient4 at 83, -wobbly3 42: a shape hidden behind the lamp from the side, the SKULL
+    // target round the corner by the way in, clicks from the door on the far shapes with no word. Now: the SKULL target beside the BAT
+    // target, by the wing; one shape beside the lamp (the torch's wire), one in FRONT of it (the targets' wire), nothing between them and
+    // the way in; a click on a shape from too far says so (oneSpotClick))   // (PLACEHOLDER, ride317.tag)
+    keepGhost:true, oneSpot:true, onlyOne:true, slotName:true, ghostNear:true, buildFirst:true, wirePoint:true, wpPoint:true, wpWire:[0], wpFixed:[[2,0],[4,-1]], faceAt:[5,0],   /* (guard room-read: the TREASURE lamp in the door view with both shapes) */
+    choice:[{x:6, y:0, gate:'OR', fn:(a, b) => [a || b, a || b], wpFixed:[[6,1]],
+      say:['You made an OR! The targets\' OWN wire runs INTO the lamp. TREASURE lights when EITHER target is hit.', 'The ride wants TREASURE when NEITHER is hit: the OPPOSITE. Here is your dust back. Try the other green shape!'],   // (PLACEHOLDER, ride317.choice.or.1 / .2)
+      hint:'That makes an OR: TREASURE lights when EITHER target is hit. The ride needs the OPPOSITE: NEITHER.'}],   // (PLACEHOLDER, ride317.choice.or.hint)
     wpTalk:r => { const [a, b] = A.rt && A.rt.wpIns ? A.rt.wpIns : r.inputs.map(([x, y]) => pressedAt(x, y));
-      return [a && b ? 'BOTH wires meet at YOUR dust. Points switch! And power goes INTO the block: TREASURE off.' : a ? 'BAT\'s power runs to the points, and down through YOUR dust, INTO the block. TREASURE off!' : b ? 'SKULL\'s power comes up through YOUR dust, to the points! EITHER target works.' : 'No target: no power. Nothing INTO the block: its torch is ON. TREASURE lights!']; },   // (PLACEHOLDER, ride317.point.both / .bat / .skull / .none)
-    goal:'EITHER target: points to the spooky way. NEITHER: the TREASURE lamp. The SKULL wire stops short: dust on the green shape!',   // (PLACEHOLDER, ride317.goal)
-    hello:'The junctions! Hit a target, the points switch. Only the BAT target works, and the treasure sign never lights. Gerald hid the wires.',
-    hint:'Put dust on the see-through green shape: the SKULL wire INTO the BAT wire. Then try every mix of the targets.',   // (PLACEHOLDER, ride317.hint)
+      return [a && b ? 'BOTH targets: power INTO the block. Its torch goes OUT. YOUR dust is dark: TREASURE off.' : a ? 'BAT\'s power runs INTO the block. The torch goes OUT. YOUR dust is dark: TREASURE off!' : b ? 'SKULL\'s power joins BAT\'s wire, INTO the block. The torch goes OUT: TREASURE off!' : 'No target: nothing INTO the block, so its torch is ON. Through YOUR dust: TREASURE lights! You made a NOR.']; },   // (PLACEHOLDER, ride317.point.both / .bat / .skull / .none)
+    goal:'TREASURE must light when NEITHER target is hit. Two green shapes, two wires. Which wire lights TREASURE? Put your dust on ONE.',   // (PLACEHOLDER, ride317.goal)
+    hello:'The junctions! Hit a target, the points switch. But the treasure sign never lights. Gerald hid the wires.',   // (PLACEHOLDER, ride317.hello)
+    hint:'TREASURE must be ON when NO target is hit. Look at the two wires by the lamp right now. Which one GLOWS?',   // (PLACEHOLDER, ride317.hint)
+    choiceHint2:'One wire comes straight from the targets. The other comes out of the TORCH on the block. A torch does the OPPOSITE of its block.',   // (PLACEHOLDER, ride317.hint.2)
+    choiceHint3:'This one! The wire from the TORCH. Put your dust on the flashing green shape.',   // (PLACEHOLDER, ride317.hint.3)
+    hintBuilt:'Your dust is in! Now try every mix of the two targets, and watch TREASURE.',   // (PLACEHOLDER, ride317.hint.built)
     win:'Either target flips the points: two wires into one place, OR! Both wires also meet in a block with a torch: ANY power, torch OFF; NEITHER, torch ON and TREASURE lights: NOR. Fixed.',
     mc:'A lever or a gate beside a T-junction switches the points in Minecraft.',
     naive:[],
-    sol:[D(2,2)] },
+    sol:[D(5,-1)] },
   { id:318, part:5, name:'Ghost Train 6: The Score Board', give:['dust','torch'], check:'latch', inputs:[[3,8],[7,6]], out:[[8,4]],
     teaches:['MEMORY'], uses:['RAILS','INVERTER'], step:'guided', understand:['none-yet'],   // the learning gate (test-concepts.js)
     // (13 Dec, docs/stuck-points.md 'Act 3 audit 314-320': twelve pieces from scratch. The winning pattern (309): the latch, the detector's
@@ -7912,7 +7943,7 @@ function funLipSolid(j, px, pz){ const L = S.funLipBox.get(j); return !!L && L.s
   // the lip's height, a bollard's, the rope's (over the ride's floor); the gate matches them
 function funEdges(g){
   const add = (w, h, d, m, x, y, z) => { const q = new THREE.Mesh(cbox(w, h, d), m); q.position.set(x, y, z); q.raycast = () => {}; g.add(q); return q; };
-  const post = wm(0x4a3a2c), plankCap = wm(0xa07a48), caps = [plankCap, wm(0x8a6a40), wm(0xb08a58)], repair = wm(0x9a7a52), white = wm(0xf2ece0), lantern = cbox(.16, .16, .16), dummy = new THREE.Object3D(); A.funBulbs = {}; A.funEdgeInfo = {}; A.funLipBoxes = [];   // (the drawn lips and mirrors, as floor rectangles [x0, x1, z0, z1]: test-funfair-edges (f) checks the collision is exactly these)
+  const post = wm(0x4a3a2c), plankCap = wm(0xa07a48), caps = [plankCap, wm(0x8a6a40), wm(0xb08a58)], repair = wm(0x9a7a52), white = wm(0xf2ece0), lantern = cbox(.16, .16, .16), dummy = new THREE.Object3D(); A.funBulbs = {}; A.funBulbAll = null; const all = []; A.funEdgeInfo = {}; A.funLipBoxes = [];   // (the drawn lips and mirrors, as floor rectangles [x0, x1, z0, z1]: test-funfair-edges (f) checks the collision is exactly these)
   const mirror = new THREE.MeshLambertMaterial({color:0xd4e8f4, emissive:0x30485a});   // the mirror maze's walls
   ROOMS.filter(FUN_OPEN).forEach(r => {
     // the edge runs along the ride's real outline (its shape, FUN_SHAPE): every edge between its floor and its invisible wall.
@@ -7939,10 +7970,14 @@ function funEdges(g){
       const tx = px - Math.sin(t)*hp/2, ty = F + hp/2 + Math.cos(t)*hp/2; add(.26, .05, .26, M.brassy, tx, ty + .025, pz).rotation.z = t; lantAt.set(key, [tx, ty + .14, pz]);
       if (whash(Math.round(px*2), Math.round(pz*2), 225) < .3) add(.26, .07, .26, M.rope, px - Math.sin(t)*hp*.1, F + hp*.6, pz); });
     info.posts = posts.size;
-    const im = new THREE.InstancedMesh(lantern, M.bulbOff, Math.max(1, posts.size)); im.userData.live = true; im.raycast = () => {}; let k = 0;
-    posts.forEach((v, key) => { dummy.position.set(...lantAt.get(key)); dummy.updateMatrix(); im.setMatrixAt(k++, dummy.matrix); }); im.count = posts.size;
+    // (each ride's lanterns are NOT drawn as a mesh of their own: twenty rides were twenty draw calls on the pier. This per-ride record is kept
+    // unshown for the sums and the sight tests; all the lanterns of the act are drawn as ONE instanced mesh, each instance coloured by its ride's state)
+    const im = new THREE.InstancedMesh(lantern, M.bulbOff, Math.max(1, posts.size)); im.userData.live = true; im.raycast = () => {}; im.visible = false; let k = 0;
+    posts.forEach((v, key) => { dummy.position.set(...lantAt.get(key)); dummy.updateMatrix(); im.setMatrixAt(k++, dummy.matrix); all.push({id:r.id, m:dummy.matrix.clone()}); }); im.count = posts.size;
     g.add(im); A.funBulbs[r.id] = im; info.lanterns = posts.size; A.funEdgeInfo[r.id] = info;
   });
+  const lm = new THREE.InstancedMesh(lantern, new THREE.MeshBasicMaterial({color:0xffffff}), Math.max(1, all.length)); lm.userData.live = true; lm.raycast = () => {}; lm.frustumCulled = false;
+  all.forEach((q, i) => lm.setMatrixAt(i, q.m)); lm.count = all.length; lm.setColorAt(0, new THREE.Color(1, 1, 1)); g.add(lm); A.funBulbAll = {mesh:lm, ids:all.map(q => q.id), sig:null};
 }
 // what some shapes stand for: the fortune teller's tent roof (hidden in the view from above, so the puzzle shows) and the lighthouse
 function funPlaces(g){
@@ -7980,7 +8015,8 @@ function bigTopDecor(g){
 function funLightsFrame(){
   if (!A.funBulbs) return; const t = (A.clock || 0)*.004, next = ROOMS.find(r => FUN_OPEN(r) && !A.solved.has(r.id));
   M.bulbNext.color.setHSL(.13, 1, .55 + .25*Math.sin(t*2.2));   // a slow warm pulse (no flashing)
-  Object.entries(A.funBulbs).forEach(([id, im]) => { id = +id; im.material = A.solved.has(id) ? M.bulbDone : next && next.id === id ? M.bulbNext : M.bulbOff; });
+  const BA = A.funBulbAll; if (BA){ const sig = Object.keys(A.funBulbs).map(id => A.solved.has(+id) ? 2 : next && next.id === +id ? 1 : 0).join(''), pulse = !!next && A.funBulbs[next.id];   // (a state change, or the next ride's slow pulse: the instances' colours; one draw call for all)
+    if (sig !== BA.sig || pulse){ BA.sig = sig; const c = new THREE.Color(), lm = BA.mesh; BA.ids.forEach((id, i) => { const st = A.solved.has(id) ? M.bulbDone : next && next.id === id ? M.bulbNext : M.bulbOff; c.copy(st.color); if (st === M.bulbOff) c.multiplyScalar(.8); lm.setColorAt(i, c); }); lm.instanceColor.needsUpdate = true; } }
   if (A.funTent) A.funTent.visible = viewFP;   // (from above, the tent's roof is off so you can see the puzzle)
   if (A.funLamp) A.funLamp.material = A.solved.has(307) ? M.bulbNext : M.bulbOff;   // the lighthouse lamp shines once its clock is built
 }
@@ -8157,6 +8193,682 @@ function funPierJunk(g){
     else if (h < .5){ const n = 1 + (h < .25 ? 1 : 0); for (let k = 0; k < n; k++){ const yy = deck + .5 + (top - deck - 1.2)*H(x, k, 226), b = add(1.15, .2, .04, BOARDS[Math.floor(H(k, x, 227)*BOARDS.length)], c.x + (H(x, k, 228) - .5)*.3, yy, zf + k*.01); b.rotation.z = (H(x, k, 229) - .5)*1.1; [-1, 1].forEach(sd => add(.05, .05, .03, IRON, c.x + sd*.45*Math.cos(b.rotation.z), yy + sd*.45*Math.sin(b.rotation.z), zf + .03)); } info.facade++; } }
   info.gridAfter = funGridHash();
 }
+// ==== THE RIDES' DRESSING (begin) ====
+// THE RIDES' DRESSING (Tom, 14 Dec: "Visual redesign of the funfair puzzle areas - they look SO sparse and boring"). Every ride gets its own
+// theme set, built of blocks by the pirates from whatever washed in: a painted booth or facade behind the machine, striped awnings, bunting,
+// strings of coloured bulbs, a sign in block letters, barrels, crates, prizes, lanterns, and the ride's own THING (the duck pond, the rowing
+// boats, the crystal ball, the sea-horses...). Where the machine's lamp stands for something (the PRIZE, the BIG lamp, the bell), that thing is
+// a prop that lights up with the lamp (funDressFrame reads the lamp's own state: no new game logic, nothing about a ride's answer changes).
+// THE RULES, kept by the kit itself (funDressKit: a piece that breaks one is NOT built and is counted in A.funDress.rej; test-funfair-dressing.js
+// fails on any):
+//   1. nothing between the door view's eye and any part, the child's green shape, a lever's name tag, or the ride's goal board (from the door and
+//      from where he builds): every piece is tested against those sight lines;
+//   2. nothing to walk into: below head height (2.3) a piece stands only where nobody can walk (an open ride's own edge squares, where it is made
+//      solid the way the lip is: S.funLipBox / A.funLipBoxes, test-funfair-edges (f); in the ghost train, flat on a wall, at most 0.3 out), or lies
+//      flat on the boards (at most PIER_JUNK_TOP up, never on a part's square);
+//   3. cheap on the TV: every static piece is a plain-colour box that joins the pier's ONE merged vertex-colour mesh (mergeStatic: no new draw
+//      call); the lit bulbs of the whole act are two meshes shown turn about (one draw call); a ride's lit prop is one mesh, shown only while
+//      its lamp is lit and you are in that ride;
+//   4. decor looks like decor: painted timber, canvas, rope, brass; never the redstone kit's blocks or colours, never a gold square on the floor.
+M.funGlow = new THREE.MeshBasicMaterial({vertexColors:true}); M.funPaint = new THREE.MeshLambertMaterial({vertexColors:true});
+const FUN_PAL = {cream:0xf2ece0, red:0xc8281c, navy:0x20306a, gold:0xe8b830, sky:0x3a8ad0, teal:0x3ab0a0, pink:0xf090c0, purple:0x5a2a7a, green:0x4a8a4a, orange:0xe8862a,
+  wood:0x7a5530, woodL:0x9c7442, woodD:0x5a3c18, pale:0xc4a46e, grey:0x8c8470, rust:0x8a4a2a, iron:0x2e2a2a, rope:0xc8a868, bone:0xe8e2c8, black:0x1c1c22, sea:0x2a6ab0, brass:0xb08a3a};
+// a 3x5 block alphabet for the rides' own signs (each lit square a little box: the words themselves are PLACEHOLDERS, listed in docs/reviews/word-lists/requests-funfair-look.md)
+const FUN_FONT = {A:'010101111101101', B:'110101110101110', C:'011100100100011', D:'110101101101110', E:'111100110100111', F:'111100110100100', G:'011100101101011', H:'101101111101101', I:'111010010010111',
+  J:'001001001101010', K:'101101110101101', L:'100100100100111', M:'101111111101101', N:'110101101101101', O:'010101101101010', P:'110101110100100', Q:'010101101110011', R:'110101110101101', S:'011100010001110',
+  T:'111010010010010', U:'101101101101111', V:'101101101101010', W:'101101111111101', X:'101101010101101', Y:'101101010010010', Z:'111001010100111', '!':'010010010000010', '-':'000000111000000', ' ':'000000000000000'};
+// EACH RIDE'S OWN DECK (Tom, 14 Dec: the bottom two thirds of the ride's screen was the same bare brown planks). The boards of a ride's floor are
+// PAINTED in its theme: FUN_FLOOR gives a paint colour for each square (in the door frame: x to your right, z toward you) and pierDeckCell
+// turns it into that square's tint of the deck's own boards (vertex colours on the one deck mesh: no draw call, nothing to walk into, the
+// planks' gaps and joints still show). No two neighbouring rides share a hue family (the table: docs/act3-plan.md).
+// THE MACHINE'S OWN SQUARES (under every part and wire, and the child's green shape with a square's margin) get the theme's UNDER paint, and
+// that is chosen by measure, not by eye: the shape's mint, UNLIT dust (a very dark red-brown) and the wire's yellow outline must each stand
+// out from it at least as much as from bare plank (colour distance; test-funfair-dressing (a2)). A dark paint fails the unlit dust, a pale
+// or green one fails the shape, a warm one the dust or the outline: what passes is the bare boards themselves (under:null: the machine
+// stands on its own unpainted planks, as in the sawdust ring) or a mid blue-violet or plum. About one painted square in nine is a bare
+// replacement plank, and every painted one is worn a little differently (the cobbled-together pier).
+const FUN_FLOOR = {
+  301:{under:0x3359d9, pat:(x, z) => { const d = Math.hypot(x - 6, z - 5.5), w = Math.sin(d*2.1); return w > .55 ? 0xe0d0a8 : w > -.3 ? 0xd89a6a : 0xb8785a; }},                             // the duck stall: orange and cream ripples
+  302:{under:0x6650d8, pat:(x, z) => { const w = Math.sin(x*.9 + Math.sin(z*.8)*1.3); return z % 4 === 1 ? 0xc8d8e0 : w > .3 ? 0x2a7a9a : 0x205a88; }},                                     // the boating pool: sea, painted lane lines
+  303:{under:0x804db3, pat:(x, z) => (x + z) % 2 ? 0x4a2a70 : 0x3a2058},                                                                                                                       // the fortune teller's purple carpet
+  304:{under:null, pat:(x, z, X, Z) => { const a = Math.atan2(z - Z/2, x - X/2), d = Math.hypot(x - X/2, z - Z/2), k = Math.floor((a + Math.PI)/(Math.PI/6) + (d > 3.2 ? .5 : 0)); return k % 2 ? 0xc86a96 : 0xd8d0b8; }},   // the carousel: a rose and cream sunburst
+  305:{under:null, pat:(x, z) => (x + z) % 2 ? 0x2c2c36 : 0xd8c49a},                                                                                                                       // the hall of mirrors: black and old cream harlequin (warm)
+  306:{under:null, pat:(x, z) => (x + z) % 2 ? 0x2f8a5a : (x % 3 === 0 ? 0x2a6a8a : 0xe0d8b8)},                                                                                                         // the chip shop: seaside green and cream tiles
+  307:{under:null, pat:(x, z, X, Z) => Math.floor(Math.hypot(x - X/2, z - Z/2)/1.5) % 2 ? 0x3a6a4a : 0xc8b080},                                                                               // the lighthouse: sand and seaweed
+  308:{under:null, pat:(x, z) => (x + z) % 2 ? 0x2a6a3a : 0xc8c0a0},                                                                                                                           // the strength tester: green baize and cream
+  309:{under:null, pat:(x, z, X, Z) => { const d = Math.hypot(x - X/2, z - Z/2); return d < 2 ? 0xd0b070 : d < 3.6 ? 0x3a2414 : d < 5 ? 0xd0b070 : 0x3a2414; }},                               // the circus ring: sawdust and deep brown
+  310:{under:null, pat:(x, z) => ((x >> 1) + (z >> 1)) % 2 ? 0x33343c : 0x8a7a40},                                                                                                         // the strongroom: charcoal and brass (warm; the machine on its bare boards)
+  311:{under:0x804db3, pat:(x, z, X, Z) => { const a = Math.atan2(z - Z/2, x - X/2); return Math.floor((a + Math.PI)/(Math.PI/4)) % 2 ? 0x5a2a6a : 0xa89050; }},                               // the bandstand: plum and old gold
+  312:{under:null, pat:(x, z) => x % 2 ? 0x2a5a3a : 0xc8c0a0},                                                                                                                                 // the bell ring: bottle green and cream
+  313:{under:null, pat:(x, z) => x % 2 ? 0xb88a2a : 0xd0c8a8},                                                                                                                                 // the ghost station: mustard platform and cream
+  314:{under:null, pat:(x, z) => (x + z) % 2 ? 0x7a40a0 : 0x8a8a94},                                                                                                                           // the doors: plum and grey
+  315:{under:null, pat:(x, z) => (x + z) % 2 ? 0xd070a0 : 0x2a2a32},                                                                                                                           // the skeletons' disco: pink and black
+  316:{under:null, pat:(x, z) => z % 2 ? 0x4a8a3a : 0x26262e},                                                                                                                                 // the scare: swamp green and black
+  317:{under:null, pat:(x, z) => (x + z) % 2 ? 0x8a3a22 : 0xc8c0a8},                                                                                                                           // the junctions: rust and cream
+  318:{under:null, pat:(x, z) => (x + z) % 2 ? 0xb85a88 : 0x3a3b44},                                                                                                                           // the score board: rose and charcoal
+  319:{under:null, pat:(x, z) => Math.sin(x*1.1 + z*.7) > .2 ? 0x2a7a6a : 0x1f5a50},                                                                                                         // not a plank: the sea, painted
+  320:{under:null, pat:(x, z) => [0xc86a96, 0x3a8a8a, 0xc8c0a0, 0x6a4a9a, 0x3a7a5a, 0xb08a50][(((x*3 + z*5) % 6) + 6) % 6]},                                                                    // the great machine: patchwork
+};
+function funFloorTint(x, y){
+  const r = ROOMS.find(q => q.box && ((x > q.box.x0 && x < q.box.x1 && y > q.box.y0 && y < q.box.y1) || (q.extra && q.extra.has(y*NX + x)))), T = r && FUN_FLOOR[r.id]; if (!T || S.walls[y*NX + x]) return null;
+  const b = r.box, W = b.x1 - b.x0, H = b.y1 - b.y0, u = x - b.x0, v = y - b.y0, side = sideOfBox(b, r.entry), on = !!at(x, y) || (r.sol || []).some(q => Math.abs(q.x - x) <= 1 && Math.abs(q.y - y) <= 1);   // (under every part and wire, and the child's shape with a square's margin)
+  const [fx, fz, X, Z] = side === 'S' ? [u, v, W, H] : side === 'W' ? [v, W - u, H, W] : side === 'N' ? [W - u, H - v, W, H] : [H - v, u, H, W];
+  if (!on && whash(x, y, 371) < .11) return null;   // a bare replacement plank
+  if (on && T.under === null) return null;   // (this theme's machine stands on its own bare boards)
+  const hex = on ? T.under : T.pat(fx, fz, X, Z), wear = on ? .97 + .06*whash(x, y, 373) : .86 + .22*whash(x, y, 373);
+  return [Math.min(1.45, ((hex >> 16) & 255)/255/.60*wear), Math.min(1.6, ((hex >> 8) & 255)/255/.45*wear), Math.min(on ? 3.3 : 2.05, (hex & 255)/255/.27*wear)];   // (capped: paint on old boards, never a glowing floor)
+}
+// many boxes as ONE mesh with the colour in the vertices (list: [x, y, z, w, h, d, colour, ry, rx, rz], world or the mesh's own space)
+function funBoxGeo(list){
+  const U = cbox(1, 1, 1), P0 = U.attributes.position, N0 = U.attributes.normal, I0 = U.index, n = P0.count, ni = I0.count, N = list.length;
+  const pos = new Float32Array(N*n*3), nor = new Float32Array(N*n*3), col = new Float32Array(N*n*3), idx = N*n > 65535 ? new Uint32Array(N*ni) : new Uint16Array(N*ni);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Color();
+  list.forEach((b, k) => { e.set(b[8] || 0, b[7] || 0, b[9] || 0); m.compose(p.set(b[0], b[1], b[2]), q.setFromEuler(e), s.set(b[3], b[4], b[5])); c.setHex(b[6]);
+    for (let i = 0; i < n; i++){ const o = (k*n + i)*3; v.fromBufferAttribute(P0, i).applyMatrix4(m); pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z;
+      v.fromBufferAttribute(N0, i).applyQuaternion(q); nor[o] = v.x; nor[o + 1] = v.y; nor[o + 2] = v.z; col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b; }
+    for (let i = 0; i < ni; i++) idx[k*ni + i] = I0.getX(i) + k*n; });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); return g;
+}
+// the sight lines a ride's dressing keeps clear: from the door view's eye to every part and the child's shape (floor to name-tag height), and
+// from the door and from where he builds to the goal board (its middle, edges and corners). {segs:[[eye, point]], bb: their floor box, cells}
+function funDressSight(r, D){ if (D.sight[r.id]) return D.sight[r.id];
+  const b = r.box, I = (x, y) => y*NX + x, eyes = signEyes(r).map(([x, y]) => [x - NX/2 + .5, floorAt(x, y) + EYE, y - NY/2 + .5]), segs = [], cells = new Set(), list = [];
+  for (let x = b.x0; x <= b.x1; x++) for (let y = b.y0; y <= b.y1; y++) if (at(x, y)) list.push([x, y]);
+  (r.extra || []).forEach(i => { if (at(i % NX, (i / NX) | 0)) list.push([i % NX, (i / NX) | 0]); }); (r.sol || []).forEach(q => list.push([q.x, q.y]));
+  list.forEach(([x, y]) => { if (cells.has(I(x, y))) return; cells.add(I(x, y)); const cx = x - NX/2 + .5, cz = y - NY/2 + .5, f = floorAt(x, y);
+    [[-.38, .1, -.38], [.38, .1, -.38], [-.38, .1, .38], [.38, .1, .38], [0, .55, 0], [0, 1.05, 0], [-.3, 1.5, 0], [.3, 1.5, 0], [0, 1.5, -.3], [0, 1.5, .3]].forEach(([dx, dy, dz]) => segs.push([eyes[0], [cx + dx, f + dy, cz + dz]])); });
+  (r.signLooks || []).forEach(L => { const m = L.m; m.updateMatrixWorld(true); const wp = m.getWorldPosition(new THREE.Vector3()), nx = Math.sin(m.rotation.y), nz = Math.cos(m.rotation.y);
+    eyes.forEach(e => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++){ const q = [wp.x + nz*L.w*.25*i, wp.y + L.h*.25*j, wp.z - nx*L.w*.25*i], d = Math.hypot(q[0] - e[0], q[1] - e[1], q[2] - e[2]), k = (d + .2)/d; segs.push([e, [e[0] + (q[0] - e[0])*k, e[1] + (q[1] - e[1])*k, e[2] + (q[2] - e[2])*k]]); } }); });   // (each ray runs on a little past the board: nothing set into it or hard behind it)
+  const bb = [1e9, -1e9, 1e9, -1e9]; segs.forEach(s => s.forEach(p => { bb[0] = Math.min(bb[0], p[0]); bb[1] = Math.max(bb[1], p[0]); bb[2] = Math.min(bb[2], p[2]); bb[3] = Math.max(bb[3], p[2]); }));
+  return D.sight[r.id] = {segs, bb, cells}; }
+// one ride's kit. Places are in the ride's own squares: u across (0 = the box's west column), v down (0 = its north row), y up from its floor.
+function funDressKit(g, r, D){
+  const b = r.box, open = FUN_OPEN(r), en = entryOf(r), F = floorAt(en[0], en[1]), ox = b.x0 - NX/2 + .5, oz = b.y0 - NY/2 + .5, U = cbox(1, 1, 1), I = (x, y) => y*NX + x;
+  const st = D.rides[r.id] = {n:0, solid:0, flat:0, high:0, bulbs:0, lit:0, skip:0, tiles:0, words:[], rej:[], flatCols:{}}, P = FUN_PAL;
+  const SG = funDressSight(r, D), partCell = SG.cells, near = ROOMS.filter(q => q !== r && q.box && Math.abs(q.box.x0 - b.x0) < 26 && Math.abs(q.box.y0 - b.y0) < 26).map(q => funDressSight(q, D));
+  const inv = new THREE.Matrix4(), a = new THREE.Vector3(), c = new THREE.Vector3(), cn = new THREE.Vector3();
+  const hitsSight = (m, pad, bb) => { inv.copy(m.matrix).invert(); const px = .5 + pad/m.scale.x, py = .5 + pad/m.scale.y, pz = .5 + pad/m.scale.z;
+    for (const G of [SG, ...near]){ const B = G.bb; if (bb[0] > B[1] || bb[1] < B[0] || bb[2] > B[3] || bb[3] < B[2]) continue; const segs = G.segs;
+      for (let k = 0; k < segs.length; k++){ const s0 = segs[k][0], s1 = segs[k][1]; if (bb[0] - pad > Math.max(s0[0], s1[0]) || bb[1] + pad < Math.min(s0[0], s1[0]) || bb[2] - pad > Math.max(s0[2], s1[2]) || bb[3] + pad < Math.min(s0[2], s1[2])) continue;
+        a.set(s0[0], s0[1], s0[2]).applyMatrix4(inv); c.set(s1[0], s1[1], s1[2]).applyMatrix4(inv); let t0 = 0, t1 = 1, ok = true;
+        for (let ax = 0; ax < 3; ax++){ const p0 = ax ? ax === 1 ? a.y : a.z : a.x, p1 = ax ? ax === 1 ? c.y : c.z : c.x, h = ax ? ax === 1 ? py : pz : px, d = p1 - p0; if (Math.abs(d) < 1e-9){ if (p0 < -h || p0 > h){ ok = false; break; } continue; }
+          let u0 = (-h - p0)/d, u1 = (h - p0)/d; if (u0 > u1){ const t = u0; u0 = u1; u1 = t; } t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); if (t0 > t1){ ok = false; break; } }
+        if (ok) return true; } }
+    return false; };
+  // (2) where a piece may stand: an open ride's edge squares (solid, like its lip); in the ghost train, on a wall (inside it or within 0.3 of its face)
+  const wallAt2 = (px, pz) => { const [x, y] = cellAtWorld(px, pz); return inb(x, y) && !!S.walls[I(x, y)]; };
+  const standOk = (px, pz) => { const [x, y] = cellAtWorld(px, pz); if (!inb(x, y)) return false; const i = I(x, y);
+    if (S.funLip && S.funLip[i]) return x >= b.x0 - 4 && x <= b.x1 + 4 && y >= b.y0 - 4 && y <= b.y1 + 4 && !ROOMS.some(q => q !== r && q.box && x >= q.box.x0 && x <= q.box.x1 && y >= q.box.y0 && y <= q.box.y1);
+    if (S.walls[i]) return S.wallKind[i] !== 9;
+    return [[.3, 0], [-.3, 0], [0, .3], [0, -.3]].some(([dx, dz]) => { const [x2, y2] = cellAtWorld(px + dx, pz + dz), j = I(x2, y2); return inb(x2, y2) && S.walls[j] && S.wallKind[j] !== 9 && !(S.funLip && S.funLip[j]); }); };
+  const solidBox = bx => { if (!open) return; const L = A.funLipBoxes; if (L.some(q => q.dress === r.id && q[0] <= bx[0] + .01 && q[1] >= bx[1] - .01 && q[2] <= bx[2] + .01 && q[3] >= bx[3] - .01)) return; bx.dress = r.id; L.push(bx);
+    for (let x = Math.floor(bx[0] + NX/2); x <= Math.floor(bx[1] + NX/2 - 1e-6); x++) for (let y = Math.floor(bx[2] + NY/2); y <= Math.floor(bx[3] + NY/2 - 1e-6); y++){ const j = I(x, y); if (!S.funLip[j]) continue; if (!S.funLipBox.has(j)) S.funLipBox.set(j, []); S.funLipBox.get(j).push(bx); } };
+  const at2 = m => (m.position.x - ox).toFixed(1) + ',' + (m.position.z - oz).toFixed(1) + ',' + (m.position.y - F).toFixed(1);   // (where, in the box's own squares: u, v, y)
+  let opt = 0; const no = why => { if (opt) st.skip++; else st.rej.push(why); };   // (opt: a filler piece that does not fit is left out, not a fault)
+  const place = (m, what, dry) => { m.raycast = () => {}; m.userData.what = 'ride dressing ' + r.id + ' ' + what; m.updateMatrix(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let k = 0; k < 8; k++){ cn.set(k & 1 ? .5 : -.5, k & 2 ? .5 : -.5, k & 4 ? .5 : -.5).applyMatrix4(m.matrix); x0 = Math.min(x0, cn.x); x1 = Math.max(x1, cn.x); y0 = Math.min(y0, cn.y); y1 = Math.max(y1, cn.y); z0 = Math.min(z0, cn.z); z1 = Math.max(z1, cn.z); }
+    const lo = y0 - F, hi = y1 - F; let kind = 'solid';
+    if (hi <= PIER_JUNK_TOP + .011){ kind = 'flat'; for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1)/2, (z0 + z1)/2]]){ const [x, y] = cellAtWorld(px, pz); if (partCell.has(I(x, y)) || lo < -.01){ no(what + ': flat on a part @' + at2(m)); return null; } } }
+    else if (lo >= 2.3) kind = 'high';
+    else { for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) if (!standOk(x0 + (x1 - x0)*i/4, z0 + (z1 - z0)*j/4)){ no(what + ': stands where you can walk @' + at2(m)); return null; } }
+    if (hitsSight(m, kind === 'flat' ? 0 : .06, [x0, x1, z0, z1])){ no(what + ': in a sight line @' + at2(m)); return null; }
+    if (dry) return m;
+    if (kind === 'solid' && lo < 1.2) solidBox([x0, x1, z0, z1]);
+    st.n++; st[kind]++; if (kind === 'flat') st.flatCols[m.material.color.getHex()] = 1; g.add(m); return m; };
+  // the frame the places are given in. By default the DOOR FRAME: x to your right as you stand in the door looking in, z toward you (0 = the
+  // far row), so a set reads the same whichever side the ride's door is on. K.frame(x, z, q, fn): for fn, a frame set down at (x, z) of this one and turned q quarter turns (1: its +z faces this one's -x, 3: its +z faces +x)
+  const side = sideOfBox(b, r.entry), W = b.x1 - b.x0, H = b.y1 - b.y0, DF = side === 'S' ? [0, 0, 0] : side === 'W' ? [W, 0, 1] : side === 'N' ? [W, H, 2] : [0, H, 3];
+  let fr = DF; const mp = (x, z) => fr[2] === 0 ? [fr[0] + x, fr[1] + z] : fr[2] === 1 ? [fr[0] - z, fr[1] + x] : fr[2] === 2 ? [fr[0] - x, fr[1] - z] : [fr[0] + z, fr[1] - x];
+  const eye0 = signEyes(r)[0], eu = eye0[0] - b.x0, ev = eye0[1] - b.y0;
+  const K = {r, b, F, P, st, open, D, side, eye:DF[2] === 0 ? [eu - DF[0], ev - DF[1]] : DF[2] === 1 ? [ev - DF[1], DF[0] - eu] : DF[2] === 2 ? [DF[0] - eu, DF[1] - ev] : [DF[1] - ev, eu - DF[0]], X:side === 'S' || side === 'N' ? W : H, Z:side === 'S' || side === 'N' ? H : W,
+    world(x, z){ const [u, v] = mp(x, z); return [ox + u, oz + v]; },
+    // the edge between floor square (x, y) and the wall square beside it (dx, dy), in the door frame as eachWall gives it: [x, z, nx, nz]
+    edge(x, y, dx, dy){ const u = x - b.x0 + dx*.5, v = y - b.y0 + dy*.5, e = DF[2] === 0 ? [u - DF[0], v - DF[1]] : DF[2] === 1 ? [v - DF[1], DF[0] - u] : DF[2] === 2 ? [DF[0] - u, DF[1] - v] : [DF[1] - v, u - DF[0]], n = DF[2] === 0 ? [dx, dy] : DF[2] === 1 ? [dy, -dx] : DF[2] === 2 ? [-dx, -dy] : [-dy, dx]; return [e[0], e[1], n[0], n[1]]; },
+    frame(x, z, q, fn){ const was = fr, [u, v] = mp(x, z); fr = [u, v, (was[2] + q) & 3]; try { fn(); } finally { fr = was; } },
+    // paper confetti trodden into the boards along the ride's edge (flat; never on or beside a part's square)
+    // a flat painted mark on the boards: boxes [dx, dz, w, d, colour, ry] round (x, z), only where no part's square is within a square of it (fillers)
+    decal(x, z, list){ if (K.nearPart(x, z)) return false; K.opt(() => list.forEach((q, i) => K.box(x + q[0], z + q[1], .004 + i*.003, q[2], q[3], .012, q[4], {ry:q[5] || 0, what:'floor paint'}))); return true; },
+    nearPart(x, z){ const [u, v] = mp(x, z), cx = b.x0 + Math.round(u), cy = b.y0 + Math.round(v); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (partCell.has(I(cx + dx, cy + dy))) return true; return false; },
+    confetti(n){ const cells = [], cols = [P.pink, P.sky, P.cream, P.teal, 0xb08ad0, P.orange]; K.eachEdge((x, z, nx, nz) => cells.push([x - nx*.5, z - nz*.5]));
+      const near = (x, z) => { const [u, v] = mp(x, z), cx = b.x0 + Math.round(u), cy = b.y0 + Math.round(v); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (partCell.has(I(cx + dx, cy + dy))) return true; return false; };
+      K.opt(() => { for (let k = 0; k < n && cells.length; k++){ const c = cells[Math.floor(whash(k, r.id, 361)*cells.length)], x = c[0] + (whash(k, r.id, 362) - .5)*.9, z = c[1] + (whash(k, r.id, 363) - .5)*.9; if (near(x, z)) continue;
+        K.box(x, z, .004, .1, .1, .012, cols[k % cols.length], {ry:whash(k, r.id, 364)*3, what:'confetti'}); } }); },
+    // would a box stand there with nothing hidden? (nothing is built)
+    fits(x, z, y, w, d, h){ const m = new THREE.Mesh(U, wm(0)), [u, v] = mp(x, z); m.scale.set(w, h, d); m.position.set(ox + u, F + y + h/2, oz + v); m.rotation.order = 'YXZ'; m.rotation.set(0, -fr[2]*Math.PI/2, 0); opt++; try { return !!place(m, 'fit', true); } finally { opt--; st.skip = Math.max(0, st.skip - 0); } },
+    // fillers: inside fn a piece that cannot stand there or would hide something is quietly left out
+    opt(fn){ opt++; try { fn(); } finally { opt--; } },
+    // every edge of the ride's floor (where its lip or mirror runs), in the door frame: fn(x, z, nx, nz) with (x, z) the edge's middle and (nx, nz) pointing out of the ride
+    eachEdge(fn){ const un = (u, v) => DF[2] === 0 ? [u - DF[0], v - DF[1]] : DF[2] === 1 ? [v - DF[1], DF[0] - u] : DF[2] === 2 ? [DF[0] - u, DF[1] - v] : [DF[1] - v, u - DF[0]], dr = (du, dv) => DF[2] === 0 ? [du, dv] : DF[2] === 1 ? [dv, -du] : DF[2] === 2 ? [-du, -dv] : [-dv, du];
+      const floor = new Set(r.extra || []); for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++) if (!S.walls[I(x, y)]) floor.add(I(x, y));
+      floor.forEach(i => { const x = i % NX, y = (i / NX) | 0; DIRS.forEach(([dx, dy]) => { const j = I(x + dx, y + dy); if (!(S.walls[j] && S.wallKind[j] === 9)) return; const [ex, ez] = un(x - b.x0 + dx*.5, y - b.y0 + dy*.5), [nx, nz] = dr(dx, dy); fn(ex, ez, nx, nz); }); }); },
+    // every stretch of REAL wall round the ride's floor (a timber or canvas wall, 3 or more high), in the door frame: fn(x, z, nx, nz) as eachEdge
+    eachWall(fn){ const un = (u, v) => DF[2] === 0 ? [u - DF[0], v - DF[1]] : DF[2] === 1 ? [v - DF[1], DF[0] - u] : DF[2] === 2 ? [DF[0] - u, DF[1] - v] : [DF[1] - v, u - DF[0]], dr = (du, dv) => DF[2] === 0 ? [du, dv] : DF[2] === 1 ? [dv, -du] : DF[2] === 2 ? [-du, -dv] : [-dv, du];
+      const floor = new Set(r.extra || []); for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++) if (!S.walls[I(x, y)]) floor.add(I(x, y));
+      [...floor].sort((p, q) => p - q).forEach(i => { const x = i % NX, y = (i / NX) | 0; DIRS.forEach(([dx, dy]) => { const j = I(x + dx, y + dy); if (!(S.walls[j] >= 3 && S.wallKind[j] !== 9) || (S.funLip && S.funLip[j])) return; const [ex, ez] = un(x - b.x0 + dx*.5, y - b.y0 + dy*.5), [nx, nz] = dr(dx, dy); fn(ex, ez, nx, nz); }); }); },
+    // fn in a frame standing on a wall's face at edge (x, z, nx, nz): its +z points into the room, its x runs along the wall
+    onWall(x, z, nx, nz, fn){ K.frame(x - nx*.07, z - nz*.07, nz === -1 ? 0 : nx === -1 ? 3 : nx === 1 ? 1 : 2, fn); },
+    // painted boards laid as a floor in a room whose own floor cannot be tinted (the ghost train): one flat square to each floor square, never
+    // on or beside a part's square or the child's shape (the machine keeps its own dark boards), about one in nine left bare
+    tiles(pat){ const floor = new Set(r.extra || []), un = (u, v) => DF[2] === 0 ? [u - DF[0], v - DF[1]] : DF[2] === 1 ? [v - DF[1], DF[0] - u] : DF[2] === 2 ? [DF[0] - u, DF[1] - v] : [DF[1] - v, u - DF[0]]; for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++) if (!S.walls[I(x, y)]) floor.add(I(x, y));
+      K.opt(() => floor.forEach(i => { const x = i % NX, y = (i / NX) | 0, [fx, fz] = un(x - b.x0, y - b.y0); if (floorAt(x, y) !== F || K.nearPart(fx, fz) || whash(x, y, 371) < .11) return; const c = new THREE.Color(pat(fx, fz)).multiplyScalar(.86 + .22*whash(x, y, 373)); if (K.box(fx, fz, .003, .97, .97, .012, c.getHex(), {what:'painted floor'})) st.tiles++; })); },
+    // a box: its middle at (x, z), its bottom y above the floor, w across (x), d deep (z), h tall; o: {ry (its heading), rx, rz (tilts), what}
+    box(x, z, y, w, d, h, col, o){ const m = new THREE.Mesh(U, wm(col)), [u, v] = mp(x, z); m.scale.set(w, h, d); m.position.set(ox + u, F + y + h/2, oz + v); m.rotation.order = 'YXZ'; m.rotation.set((o && o.rx) || 0, ((o && o.ry) || 0) - fr[2]*Math.PI/2, (o && o.rz) || 0); return place(m, (o && o.what) || 'box'); },
+    // a bar from one point to another (a pole, a rope, a wire), t thick
+    bar(x0, z0, y0, x1, z1, y1, t, col, what){ const [u0, v0] = mp(x0, z0), [u1, v1] = mp(x1, z1), dx = u1 - u0, dy = y1 - y0, dz = v1 - v0, hz = Math.hypot(dx, dz), len = Math.hypot(hz, dy), m = new THREE.Mesh(U, wm(col)); m.scale.set(len, t, t);
+      m.position.set(ox + (u0 + u1)/2, F + (y0 + y1)/2, oz + (v0 + v1)/2); m.rotation.order = 'YZX'; m.rotation.set(0, -Math.atan2(dz, dx), Math.atan2(dy, hz)); return place(m, what || 'bar'); },
+    // a string of coloured bulbs between two points, sagging: its wire and dark bulbs are static; the lit ones are the act's two glow meshes
+    bulbs(x0, z0, y0, x1, z1, y1, n, sag, cols){ const pt = t => [x0 + (x1 - x0)*t, y0 + (y1 - y0)*t - (sag || 0)*Math.sin(Math.PI*t), z0 + (z1 - z0)*t]; cols = cols || [0xffd060, 0xff6a50, 0x6ac8ff, 0xff7ad0, 0x9af070];
+      for (let k = 0; k < n; k++){ const p0 = pt(k/n), p1 = pt((k + 1)/n); if (!K.bar(p0[0], p0[2], p0[1], p1[0], p1[2], p1[1], .025, P.black, 'bulb wire')) continue;
+        if (!k) continue; const col = cols[(k + D.bulbs[0].length) % cols.length], dim = new THREE.Color(col).multiplyScalar(.45).getHex();
+        if (K.box(p0[0], p0[2], p0[1] - .15, .11, .11, .11, dim, {what:'bulb'})){ const [u, v] = mp(p0[0], p0[2]); D.bulbs[(st.bulbs++) & 1].push([ox + u, F + p0[1] - .09, oz + v, .15, .15, .15, col]); } } },
+    // bunting: a line and little flags on it
+    bunting(x0, z0, y0, x1, z1, y1, n, sag, cols){ const pt = t => [x0 + (x1 - x0)*t, y0 + (y1 - y0)*t - (sag || 0)*Math.sin(Math.PI*t), z0 + (z1 - z0)*t], ry = -Math.atan2(z1 - z0, x1 - x0); cols = cols || [P.red, P.cream, P.sky, P.gold];
+      for (let k = 0; k < n; k++){ const p0 = pt(k/n), p1 = pt((k + 1)/n); K.bar(p0[0], p0[2], p0[1], p1[0], p1[2], p1[1], .025, P.black, 'bunting line');
+        const pm = pt((k + .5)/n), s = .26 + .08*whash(k, r.id, 301); K.box(pm[0], pm[2], pm[1] - s*.95, s, .03, s, cols[(k + r.id) % cols.length], {ry, rz:Math.PI/4 + (whash(r.id, k, 302) - .5)*.5, what:'flag'}); } },
+    // a word in block letters, standing up, its middle at x, facing +z (toward you, in the door frame); px: the size of one square
+    word(text, x, z, y, px, col){ const W2 = (text.length*4 - 1)*px; st.words.push(text);
+      [...text].forEach((ch, k) => { const f = FUN_FONT[ch] || FUN_FONT[' ']; for (let row = 0; row < 5; row++){ let run = 0; for (let cx = 0; cx <= 3; cx++){ const on = cx < 3 && f[row*3 + cx] === '1'; if (on) run++; else if (run){ const x0 = (k*4 + cx - run)*px - W2/2, w = run*px;
+            K.box(x + x0 + w/2, z + .03, y + (4 - row)*px, w, .05, px, col, {what:'letter'}); run = 0; } } } }); return W2; },
+    // a light that is always on (a lantern's glass): in both of the act's glow meshes
+    glow(x, z, y, w, d, h, col){ const [u, v] = mp(x, z), q = [ox + u, F + y + h/2, oz + v, fr[2] & 1 ? d : w, h, fr[2] & 1 ? w : d, col]; D.bulbs[0].push(q); D.bulbs[1].push(q); },
+    // a lit prop: boxes ([x, z, y, w, d, h, colour, ry]) as one glowing mesh, shown while the lamp on square cell is lit and you are in the ride
+    lit(list, cell, o){ const m = new THREE.Mesh(funBoxGeo(list.map(q => { const [u, v] = mp(q[0], q[1]); return [ox + u, F + q[2] + q[5]/2, oz + v, q[3], q[5], q[4], q[6], (q[7] || 0) - fr[2]*Math.PI/2]; })), o && o.paint ? M.funPaint : M.funGlow); m.raycast = () => {}; m.userData.live = true; m.userData.what = 'ride dressing ' + r.id + ' lit prop'; m.visible = false; g.add(m);
+      D.live.push(Object.assign({r, m, x:cell[0], y:cell[1], bob:0, always:false}, o || {})); st.lit++; return m; },
+  };
+  return K;
+}
+// ---- the pieces the rides share (each takes the kit and places in its frame) ----
+// a plank wall of odd boards along x (from x0 to x1 at z), each board its own height and paint
+function funBoards2(K, x0, x1, z, y, h, cols, o){ o = o || {}; const bw = o.bw || .5, n = Math.max(1, Math.round((x1 - x0)/bw)), w = (x1 - x0)/n;
+  for (let k = 0; k < n; k++){ const hh = h + (whash(k, K.r.id, o.seed || 311) - .5)*(o.rag === undefined ? .3 : o.rag); K.box(x0 + (k + .5)*w, z, y, w - .02, o.t || .1, hh, cols[(k + (o.shift || 0)) % cols.length], {what:o.what || 'booth board'}); } }
+// a striped awning: strips side by side along x, from the wall at z sloping down toward +z (o.dir -1: toward -z)
+function funAwning(K, x0, x1, z, y, dep, cols, o){ o = o || {}; const n = Math.max(1, Math.round((x1 - x0)/.5)), w = (x1 - x0)/n, sd = o.dir || 1, sl = o.slope === undefined ? .28 : o.slope;
+  for (let k = 0; k < n; k++){ const m = x0 + (k + .5)*w, c = cols[k % cols.length]; K.box(m, z + sd*dep/2, y - Math.sin(sl)*dep/2, w, dep, .06, c, {rx:sd*sl, what:'awning'}); K.box(m, z + sd*dep*Math.cos(sl), y - Math.sin(sl)*dep - .2, w, .05, .2, c, {what:'awning frill'}); } }
+function funCrate(K, x, z, y, s, k){ const P = K.P, ry = s < .6 ? 0 : (whash(k, K.r.id, 321) - .5)*.5; if (!K.box(x, z, y, s, s, s, [P.woodL, 0xa87e4a, 0x8f693b][k % 3], {ry, what:'crate'})) return; K.box(x, z, y + s - .04, s + .04, s + .04, .06, P.woodD, {ry, what:'crate'}); K.box(x, z, y, s + .04, s + .04, .06, P.woodD, {ry, what:'crate'}); }
+function funBarrel(K, x, z, y, k){ const P = K.P, c = [0x8a5a2a, 0x7a4a22, 0x94642e][k % 3]; if (!K.box(x, z, y + .08, .7, .7, .7, c, {what:'barrel'})) return; K.box(x, z, y, .62, .62, .85, c, {what:'barrel'}); [.16, .62].forEach(h => K.box(x, z, y + h, .74, .74, .07, P.iron, {what:'barrel hoop'})); K.box(x, z, y + .85, .5, .5, .03, P.woodD, {what:'barrel'}); }
+// a leaning post with a ship's lantern on an arm (the lantern's glass is one of the act's lights)
+function funLampPost(K, x, z, h, lean, k){ const P = K.P, sd = lean < 0 ? -1 : 1; K.bar(x, z, 0, x + lean, z, h, .16, [0x4a3a2a, 0x5a4530, 0x3e3226][k % 3], 'lamp post'); K.box(x + lean*.2, z, h*.2, .22, .22, .07, P.rope, {what:'lashing'});
+  K.box(x + lean + sd*.12, z, h, .5, .1, .08, P.iron, {what:'lamp arm'}); if (K.box(x + lean + sd*.3, z, h - .34, .24, .24, .3, 0xa8842a, {what:'lantern'})){ K.box(x + lean + sd*.3, z, h - .04, .3, .3, .05, P.iron, {what:'lantern cap'}); K.glow(x + lean + sd*.3, z, h - .3, .18, .18, .2, 0xffd27a); } }
+// a flag on a pole
+function funFlag(K, x, z, y, h, col, lean){ K.bar(x, z, y, x + (lean || 0), z, y + h, .07, K.P.woodD, 'flag pole'); K.box(x + (lean || 0) + .26, z, y + h - .36, .5, .03, .32, col, {what:'flag'}); }
+// a stall: a wall of odd painted boards along x at z, posts, a striped awning out toward +z, shelves of prizes on the wall (o.shelves: [x0, x1])
+function funStall(K, x0, x1, z, h, dep, wallCols, awnCols, o){ o = o || {}; const P = K.P; funBoards2(K, x0, x1, z, 0, h, wallCols, {bw:.55, seed:o.seed});
+  [x0 + .3, (x0 + x1)/2, x1 - .3].forEach((x, k) => { if (k === 1 && o.noMid) return; K.box(x, z + dep - .3, 0, .16, .16, h - .3 + .1*k, P.woodD, {rz:(k - 1)*.04, what:'stall post'}); });
+  funAwning(K, x0 - .2, x1 + .2, z, h + .2, dep, awnCols, {slope:o.slope});
+  if (o.shelves) [1.25, 1.95].forEach((y, j) => { const [s0, s1] = o.shelves; K.box((s0 + s1)/2, z + .18, y, s1 - s0, .3, .06, P.woodD, {what:'prize shelf'});
+    for (let k = 0; s0 + .4 + k*.95 + .2*j < s1 - .2; k++){ const x = s0 + .4 + k*.95 + .2*j, t = (k + j*2 + K.r.id) % 4, c = [P.pink, P.teal, P.orange, P.purple, P.cream][(k*3 + j + K.r.id) % 5], zz = z + .2;
+      if (t === 0){ K.box(x, zz, y + .06, .3, .22, .3, 0x9a6a3a, {what:'prize bear'}); K.box(x, zz, y + .36, .22, .2, .2, 0x9a6a3a, {what:'prize bear'}); }
+      else if (t === 1) K.box(x, zz, y + .06, .26, .26, .26, c, {ry:.5, what:'prize ball'});
+      else if (t === 2){ K.box(x, zz, y + .06, .14, .14, .3, c, {what:'prize bottle'}); K.box(x, zz, y + .36, .07, .07, .1, P.cream, {what:'prize bottle'}); }
+      else { K.box(x, zz, y + .06, .34, .2, .2, c, {what:'prize box'}); K.box(x, zz, y + .06, .06, .22, .22, P.cream, {what:'prize box'}); } } }); }
+// a fascia board with a word on it, facing +z
+function funFascia(K, word, x, z, y, px, boardCol, wordCol){ const w = (word.length*4 - 1)*px + px*3; K.box(x, z, y, w, .1, px*8, boardCol, {what:'fascia'}); K.box(x, z + .01, y - .05, w + .12, .08, .07, K.P.woodD, {what:'fascia'}); K.box(x, z + .01, y + px*8 - .02, w + .12, .08, .07, K.P.woodD, {what:'fascia'}); K.word(word, x, z + .05, y + px*1.5, px, wordCol); }
+// a heap of crates and barrels (up to n pieces) from (x, z) along +x: each one only if it can stand there (fillers: K.opt)
+function funPile(K, x, z, n, seed){ const H = (i, j) => whash(i + seed*7, K.r.id, 330 + j); let cx = x; K.opt(() => { for (let k = 0; k < n; k++){ if (H(k, 1) < .35){ funBarrel(K, cx, z, 0, k + seed); cx += .8; } else { const s = .5 + .3*H(k, 3); funCrate(K, cx, z, 0, s, k + seed); if (H(k, 5) < .5) funCrate(K, cx + .04, z, s, s*.75, k + seed + 3); cx += s + .15; } } }); }
+// the ride's hoarding: a painted board behind every stretch of its edge, low by the door and rising to the back (fillers: any that would hide
+// something is left out), so the ride has its own colours all round it from the door
+function funHoard(K, cols, o){ o = o || {}; let n = 0; const P = K.P, L = cols.length, tone = (c, f) => new THREE.Color(c).multiplyScalar(f).getHex(); K.opt(() => K.eachEdge((x, z, nx, nz) => { const k = n++, ax = nz !== 0, t = 1 - Math.max(0, Math.min(1, z/K.Z)), h = (o.h0 || 1.3) + ((o.h1 || 3.2) - (o.h0 || 1.3))*t;
+  if (o.skip && o.skip(x, z)) return; const c = cols[((Math.round(x + z) % L) + L) % L], bx = x + nx*.42, bz = z + nz*.42;
+  [-.25, .25].forEach((d, i) => K.box(bx + (ax ? d : 0), bz + (ax ? 0 : d), 0, ax ? .48 : .1, ax ? .1 : .48, h + .4*whash(k, i + K.r.id, 381), whash(k, i, 383) < .14 ? [P.pale, P.grey, P.woodL][k % 3] : tone(c, .88 + .2*whash(k, i, 382)), {what:'hoarding'}));
+  const fx = x + nx*.35, fz = z + nz*.35, pick = whash(k, K.r.id, 384);   // (on the boards' face toward the ride)
+  if (pick < .16){ K.box(fx, fz, .55 + .3*whash(k, 1, 385), ax ? .5 : .04, ax ? .04 : .5, .62, P.cream, {what:'poster'}); K.box(fx - nx*.01, fz - nz*.01, .85 + .3*whash(k, 1, 385), ax ? .34 : .04, ax ? .04 : .34, .2, cols[(k + 1) % L], {what:'poster'}); K.box(fx - nx*.01, fz - nz*.01, .64 + .3*whash(k, 1, 385), ax ? .3 : .04, ax ? .04 : .3, .06, P.black, {what:'poster'}); }
+  else if (pick < .26){ K.box(fx, fz, .7, ax ? .5 : .05, ax ? .05 : .5, .5, P.brass, {what:'porthole'}); K.box(fx - nx*.015, fz - nz*.015, .78, ax ? .34 : .05, ax ? .05 : .34, .34, 0x1a2a3a, {what:'porthole'}); }
+  else if (pick < .36) K.box(fx, fz, .3 + .5*whash(k, 2, 385), ax ? .7 : .04, ax ? .04 : .7, .16, [P.pale, P.grey][k % 2], {rz:ax ? (whash(k, 3, 385) - .5)*.5 : 0, rx:ax ? 0 : (whash(k, 3, 385) - .5)*.5, what:'patch board'});
+  // o.trim (round 2: the big flat slabs read as one wall of plain colour): two dark battens across the pair, a cap on each board, and on some
+  // a painted band of the next colour, so each stretch reads as boards nailed up by hand
+  if (o.trim){ const bx2 = x + nx*.37, bz2 = z + nz*.37; [.45, h - .55].forEach((y, j) => K.box(bx2, bz2, y + .1*whash(k, j, 386), ax ? .98 : .04, ax ? .04 : .98, .09, P.woodD, {what:'batten'}));
+    [-.25, .25].forEach((d, i) => K.box(bx + (ax ? d : 0), bz + (ax ? 0 : d), h + .4*whash(k, i + K.r.id, 381), ax ? .5 : .14, ax ? .14 : .5, .08, P.woodD, {what:'board cap'}));
+    if (whash(k, 5, 386) < .45) K.box(bx2 - nx*.005, bz2 - nz*.005, .95 + .5*whash(k, 6, 386), ax ? .96 : .03, ax ? .03 : .96, .3, cols[(((Math.round(x + z) + 1) % L) + L) % L], {what:'painted band'}); } })); }
+// a brass bell hung at (x, z), its top at y (boxes for the kit; the same list, brighter, for its lit twin)
+function funBellBoxes(x, z, y, s, c, c2){ return [[x, z, y - .2*s, .3*s, .3*s, .2*s, c], [x, z, y - .55*s, .6*s, .6*s, .35*s, c], [x, z, y - .9*s, .8*s, .8*s, .35*s, c], [x, z, y - 1.0*s, .95*s, .95*s, .12*s, c2], [x, z, y - 1.2*s, .2*s, .2*s, .2*s, c2]]; }
+function funBell(K, x, z, y, s, cell){ funBellBoxes(x, z, y, s, 0xa8842a, 0x8a6a1e).forEach(q => K.box(...q, {what:'bell'})); if (cell) K.lit(funBellBoxes(x, z, y, s*1.06, 0xffe27a, 0xffc040).concat([[x - .7*s, z, y - .3*s, .12, .12, .12, 0xffffff], [x + .7*s, z, y - .5*s, .12, .12, .12, 0xffffff], [x, z, y + .15, .12, .12, .12, 0xffffff]]), cell, {blink:0}); }
+// a star on a board (its lit twin shows with the lamp)
+function funStarBoxes(x, z, y, s, c){ return [[x, z, y, s, .08, s, c], [x, z, y, s, .08, s, c, 0, 0, 0]]; }
+function funStar(K, x, z, y, s, c, cell){ K.box(x, z, y, s, .08, s, c, {what:'star'}); K.box(x, z, y, s, .08, s, c, {rz:Math.PI/4, what:'star'}); if (cell) K.lit([[x, z + .03, y - .04, s*1.1, s*1.1, .08, 0xffe27a]], cell); }
+// the back of a ride in one go: its word on a fascia held up over the far edge (posts where they can stand), lamp posts and bulbs across
+function funOver(K, word, x, y, px, boardCol, wordCol, z){ z = z === undefined ? -.3 : z; const w = (word.length*4 + 2)*px; K.opt(() => { K.box(x - w/2 - .1, z, 0, .16, .16, y + px*8, K.P.woodD, {what:'sign post'}); K.box(x + w/2 + .1, z, 0, .16, .16, y + px*8, K.P.woodD, {what:'sign post'}); }); funFascia(K, word, x, z + .08, y, px, boardCol, wordCol); }
+// ---- the ghost train's rooms: scenery FLATS (the walls are solid: everything is painted board, flat on a wall, or hung overhead) ----
+// cut-outs, as box lists round (0, 0) facing +z ([x, z, y, w, d, h, colour]); c: its colour (the lit twin takes a bright one)
+const FUN_CUT = {
+  skeleton:c => [[0, 0, 1.72, .42, .06, .4, c], [0, 0, 1.6, .3, .06, .12, c], [0, 0, .86, .1, .06, .74, c], [0, 0, 1.0, .5, .06, .08, c], [0, 0, 1.18, .56, .06, .08, c], [0, 0, 1.36, .5, .06, .08, c], [-.4, 0, 1.3, .08, .06, .7, c], [.4, 0, .9, .08, .06, .6, c], [0, 0, .76, .36, .06, .12, c], [-.14, 0, .06, .09, .06, .7, c], [.14, 0, .06, .09, .06, .7, c], [-.09, .035, 1.86, .1, .02, .1, 0x16161c], [.09, .035, 1.86, .1, .02, .1, 0x16161c]],
+  bat:c => [[0, 0, 2.0, .3, .06, .3, c], [-.42, 0, 2.1, .56, .06, .2, c], [.42, 0, 2.1, .56, .06, .2, c], [-.8, 0, 2.0, .3, .06, .16, c], [.8, 0, 2.0, .3, .06, .16, c], [-.1, 0, 2.3, .08, .06, .12, c], [.1, 0, 2.3, .08, .06, .12, c], [-.07, .035, 2.14, .06, .02, .06, 0xf090c0], [.07, .035, 2.14, .06, .02, .06, 0xf090c0]],
+  ghost:c => [[0, 0, .9, .8, .06, 1.0, c], [0, 0, 1.9, .6, .06, .2, c], [-.3, 0, .74, .2, .06, .16, c], [0, 0, .7, .2, .06, .2, c], [.3, 0, .74, .2, .06, .16, c], [-.16, .035, 1.5, .12, .02, .18, 0x16161c], [.16, .035, 1.5, .12, .02, .18, 0x16161c], [0, .035, 1.22, .16, .02, .14, 0x16161c]],
+  bolt:c => [[.1, 0, 1.9, .3, .06, .4, c], [0, 0, 1.55, .3, .06, .4, c], [.14, 0, 1.3, .5, .06, .3, c], [.04, 0, .95, .28, .06, .4, c], [-.06, 0, .6, .22, .06, .4, c]],
+  coffin:c => [[0, 0, .1, .6, .06, .5, c], [0, 0, .6, .8, .06, .8, c], [0, 0, 1.4, .6, .06, .5, c], [0, .035, 1.0, .08, .02, .5, 0xc8c0b0], [0, .035, 1.2, .3, .02, .08, 0xc8c0b0]],
+  doors:c => [[-.42, 0, .1, .8, .06, 2.1, c], [.42, 0, .1, .8, .06, 2.1, c], [0, .035, .1, .04, .02, 2.1, 0x16161c], [-.14, .04, 1.1, .08, .03, .08, 0xb08a3a], [.14, .04, 1.1, .08, .03, .08, 0xb08a3a], [0, 0, 2.2, 1.9, .08, .16, 0x5a3c18]],
+  chest:c => [[0, 0, .2, .9, .06, .5, c], [0, 0, .7, .9, .06, .14, 0xb89a28], [0, 0, .84, .8, .06, .22, c], [0, .035, .4, .12, .02, .16, 0xb89a28]],
+  star:c => [[0, 0, 1.5, .5, .06, .5, c], [0, 0, 1.6, .9, .06, .3, c], [0, 0, 1.3, .3, .06, .9, c]],
+  fin:c => [[0, 0, 0, 1.0, .06, .3, c], [.08, 0, .3, .7, .06, .3, c], [.2, 0, .6, .4, .06, .3, c], [.3, 0, .9, .2, .06, .25, c]],
+  wheel:c => [[0, 0, 1.3, 1.2, .06, .1, c], [0, 0, .75, .1, .06, 1.2, c], [0, 0, .7, .9, .06, .1, c], [0, 0, 1.9, .9, .06, .1, c], [-.6, 0, .9, .1, .06, .9, c], [.6, 0, .9, .1, .06, .9, c], [0, 0, .1, .1, .06, .6, 0x5a3c18]],
+  horse:c => [[0, 0, 1.0, .8, .06, .42, c], [.3, 0, 1.38, .28, .06, .46, c], [.46, 0, 1.72, .44, .06, .24, c], [-.46, 0, .75, .2, .06, .55, c], [0, 0, .1, .07, .06, 2.2, 0xb08a3a]],
+  bell:c => [[0, 0, 1.9, .3, .06, .2, c], [0, 0, 1.55, .6, .06, .35, c], [0, 0, 1.2, .8, .06, .35, c], [0, 0, 1.1, .95, .06, .12, c], [0, 0, .9, .2, .06, .2, c]],
+};
+function funCut(K, name, c, c2, cell, o){ FUN_CUT[name](c).forEach(q => K.box(...q, {what:name + ' flat'})); if (cell) K.lit(FUN_CUT[name](c2).map(q => (q = q.slice(), q[1] += .03, q[3] *= 1.06, q[5] *= 1.04, q)), cell, o); }
+// a ghost train room in one go. o: {walls:[colours], h, floor:pattern, word, wordCols:[board, letters], things:[[cut-out, colour, lit colour, lamp square or null]], every}
+function funGhostRoom(K, o){ const P = K.P, far = [], side = []; let n = 0;
+  K.opt(() => K.eachWall((x, z, nx, nz) => { const k = n++, ax = nz !== 0, L = o.walls.length, c = o.walls[((Math.round(x + z) % L) + L) % L], h = (o.h || 2.5) + .3*whash(k, K.r.id, 391);
+    [-.25, .25].forEach((d, i) => K.box(x - nx*.035 + (ax ? d : 0), z - nz*.035 + (ax ? 0 : d), 0, ax ? .48 : .06, ax ? .06 : .48, h + .25*whash(k, i, 392), whash(k, i, 393) < .12 ? [P.pale, P.grey][k % 2] : new THREE.Color(c).multiplyScalar(.85 + .25*whash(k, i, 394)).getHex(), {what:'scenery flat'}));
+    if (nz === -1) far.push([x, z, nx, nz]); else if (nx) side.push([x, z, nx, nz]); }));
+  // its floor in FUN_FLOOR's paint: on the pier's deck that is the deck's own vertex colours (pierDeckCell); the ghost train's hall has a
+  // floor of its own that the deck paint never reaches, so there the paint is laid as thin painted boards (test-funfair-dressing (a2))
+  const FF = FUN_FLOOR[K.r.id]; if (FF && K.F !== 2) K.tiles(FF.pat);
+  far.sort((p, q) => p[1] - q[1] || p[0] - q[0]); side.sort((p, q) => p[1] - q[1]);
+  const runs = []; let run = []; const flush = () => { if (run.length >= 3) runs.push(run.slice()); run = []; }; far.forEach((e, i) => { if (i && (far[i - 1][1] !== e[1] || e[0] - far[i - 1][0] !== 1)) flush(); run.push(e); }); flush(); runs.sort((p, q) => q.length - p.length);
+  // its big set piece, on the widest far wall (in that wall's frame: x along it, +z out into the room, W its width)
+  // its big set piece, on the side wall the door view sees best (funGhostBig)
+  if (o.big) funGhostBig(K, o, far, side);
+  // the cut-outs: along the far walls first, then the side walls, one to every o.every-th stretch (each only if nothing is hidden by it)
+  const spots = far.filter((e, i) => i % (o.every || 2) === 0).concat(side.filter((e, i) => i % ((o.every || 2) + 1) === 1 && !(o.bigSet && o.bigSet.has(e)))); let ti = 0;
+  spots.forEach(e => { const T = o.things[ti % o.things.length], before = K.st.n, lit0 = K.st.lit; K.opt(() => K.onWall(e[0], e[1], e[2], e[3], () => funCut(K, T[0], T[1], T[2], ti < (o.litAll ? 3 : o.things.length) ? T[3] : null, T[4]))); if (K.st.n > before) ti++; });
+  // its word, high on the widest far wall
+  if (o.word){ for (const R of runs){ const mid = (R[0][0] + R[R.length - 1][0])/2, px = Math.min(.12, (R.length - .2)/(o.word.length*4 + 2)), w = (o.word.length*4 + 2)*px, y = (o.h || 2.5) + .5, z = R[0][1] + .08; let done = false;
+      for (const yy of [y, y + .9, y - 1.2]) if (K.fits(mid, z + .05, yy - .1, w + .2, .22, px*8 + .2)){ funFascia(K, o.word, mid, z, yy, px, o.wordCols[0], o.wordCols[1]); done = true; break; } if (done) break; } }
+  if (o.accent) funGhostDress(K, o, far, side);
+}
+// a glow that is tested like a piece first (K.fits: on a wall or overhead, in no sight line), then added to the act's always-lit glow mesh
+function funGhostGlow(K){ return (x, z, y, w, d, h, c) => { if (!K.fits(x, z, y, w, d, h)) return false; K.glow(x, z, y, w, d, h, c); return true; }; }
+// a ride's big set piece (o.big, drawn flat in a wall's frame: x along it, y up from the floor, +z out into the room at most 0.2, W wide) on
+// the stretch of wall the door view sees best: a straight run of 3 or 4 squares, nearest the middle of the picture, about five or six
+// squares from the door, its face toward the door (not seen edge on). Its stretches get no cut-out, lantern or painted mark (o.bigSet)
+function funGhostBig(K, o, far, side){ const V = doorView(K.r), fx = -Math.sin(V.yaw), fz = -Math.cos(V.yaw), runs = [], tries = []; o.bigSet = new Set();
+  const group = (list, key, along) => { let run = []; list.slice().sort((p, q) => key(p) - key(q) || p[2] - q[2] || p[3] - q[3] || along(p) - along(q)).forEach(e => { const l = run[run.length - 1]; if (l && (key(l) !== key(e) || l[2] !== e[2] || l[3] !== e[3] || along(e) - along(l) !== 1)){ runs.push(run); run = []; } run.push(e); }); if (run.length) runs.push(run); };
+  group(far, e => e[1], e => e[0]); group(side, e => e[0], e => e[1]);
+  runs.forEach(R => { for (let n = Math.min(4, R.length); n >= 3; n--) for (let i = 0; i + n <= R.length; i++){ const w = R.slice(i, i + n), mx = (w[0][0] + w[n - 1][0])/2, mz = (w[0][1] + w[n - 1][1])/2, [wx, wz] = K.world(mx, mz), [ox2, oz2] = K.world(mx + w[0][2], mz + w[0][3]);
+    const dx = wx - V.c.x, dz = wz - V.c.z, d = Math.hypot(dx, dz), ang = Math.abs(Math.atan2(dx*fz - dz*fx, dx*fx + dz*fz)), face = ((ox2 - wx)*dx + (oz2 - wz)*dz)/d;   // (face: 1 square on to the door, 0 edge on)
+    if (d < 3.4 || d > 9.5 || ang > .7 || face < .3) continue; tries.push({w, mx, mz, score:ang*2.5 + Math.abs(d - 5.5)*.2 - n*.3 - face*.5}); } });
+  tries.sort((p, q) => p.score - q.score);
+  // a ride whose piece hangs (o.hang: [scale, its lowest y, its highest y], a score board hangs over a track): on chains over the room,
+  // straight ahead of the door view seven to nine squares in, just over head height (2.4 up: nothing to walk into, and below the screen's top bar)
+  if (o.hang){ const [sc, lo, hi] = o.hang, [ax, az] = K.world(0, 0), [bx, bz] = K.world(1, 0), [cx2, cz2] = K.world(0, 1), det = (bx - ax)*(cz2 - az) - (cx2 - ax)*(bz - az);
+    const toFrame = (wx, wz) => [((wx - ax)*(cz2 - az) - (wz - az)*(cx2 - ax))/det, ((bx - ax)*(wz - az) - (bz - az)*(wx - ax))/det], y0 = 2.4 - lo*sc;
+    for (const d of [7.5, 8.5, 6.5, 9.5]) for (const side of [0, -1, 1, -2, 2]){ const [x, z] = toFrame(V.c.x + fx*d - fz*side, V.c.z + fz*d + fx*side), W = 3*sc;
+      if (!K.fits(x, z, 2.35, W + .3, .3, (hi - lo)*sc + .2)) continue;
+      K.frame(x, z, 0, () => { const G = funGhostGlow(K), n0 = K.st.n, KS = Object.assign(Object.create(K), {box:(a, b, c, w, dd, h, col, op) => K.box(a*sc, b, y0 + c*sc, w*sc, dd, h*sc, col, op)}), GS = (a, b, c, w, dd, h, col) => G(a*sc, b, y0 + c*sc, w*sc, dd, h*sc, col);
+        K.opt(() => { [-1, 1].forEach(q => K.box(q*W*.4, .05, 2.4 + (hi - lo)*sc, .05, .05, .9, K.P.iron, {what:'chain'})); o.big(KS, GS, 3, o.accent); }); K.st.big = [x, z, 'hung', K.st.n - n0]; });
+      return; } }
+  // best of all: the wall straight ahead of the door view (often the ghost train hall's own wall beyond the ride's squares), 3 squares of it
+  const wallOk = i => S.walls[i] >= 3 && S.wallKind[i] !== 9 && !(S.funLip && S.funLip[i]);
+  let px = -1, py = -1; for (let t = .5; t < 14; t += .25){ const [cx, cy] = cellAtWorld(V.c.x + fx*t, V.c.z + fz*t), i = cy*NX + cx; if (!inb(cx, cy)) break; if (!S.walls[i]){ px = cx; py = cy; continue; }
+    if (!wallOk(i) || t < 4 || px < 0) break; const sx = cx - px, sy = cy - py; if (Math.abs(sx) + Math.abs(sy) !== 1) break;
+    for (const sh of [0, -1, 1]){ const ax = sy ? 1 : 0, ay = sx ? 1 : 0, cells = [-1, 0, 1].map(k => [px + ax*(k + sh), py + ay*(k + sh)]);
+      if (!cells.every(([x, y]) => !S.walls[y*NX + x] && wallOk((y + sy)*NX + x + sx) && floorAt(x, y) === K.F)) continue;
+      const [ex, ez, nx, nz] = K.edge(cells[1][0], cells[1][1], sx, sy); let ok = false;
+      K.onWall(ex, ez, nx, nz, () => { if (!K.fits(0, .12, .6, 1.8, .1, 1.4)) return; ok = true; const n0 = K.st.n; K.opt(() => o.big(K, funGhostGlow(K), 3, o.accent)); K.st.big = [ex, ez, 3, 'ahead', K.st.n - n0]; });
+      if (ok) return; }
+    break; }
+  // first standing on the floor; where it cannot stand clear anywhere, smaller and high up on the boards over the flats (all of it above
+  // head height, so it can hide no part from the door: only the goal board's lines are tested)
+  for (const hi of [0, 1]) for (const T of tries){ const e = T.w[0], W = T.w.length, sc = hi ? .5 : 1, y0 = hi ? (o.h || 2.5) + .12 : 0; let ok = false;
+    K.onWall(T.mx, T.mz, e[2], e[3], () => { if (!K.fits(0, .12, y0 + .6*sc, W*.6, .1, 1.4*sc)) return;   // (its heart must be clear; a piece of it that would hide something is left out)
+      ok = true; const n0 = K.st.n, G = funGhostGlow(K), KS = hi ? Object.assign(Object.create(K), {box:(a, b, c, w, d, h, col, op) => K.box(a*sc, b, y0 + c*sc, w*sc, d, h*sc, col, op)}) : K, GS = hi ? (a, b, c, w, d, h, col) => G(a*sc, b, y0 + c*sc, w*sc, d, h*sc, col) : G;
+      K.opt(() => o.big(KS, GS, W/sc, o.accent)); K.st.big = [T.mx, T.mz, W, hi, K.st.n - n0]; });
+    if (ok){ T.w.forEach(q => o.bigSet.add(q)); return; } } }
+// a mirror ball hung over the middle of the room (in the door frame), its facets catching the accent light
+function funDisco(K, A){ const G = funGhostGlow(K), P = K.P, x = K.X/2, z = K.Z*.45, y = 2.7; K.opt(() => { if (!K.fits(x, z, y - .05, .7, .7, .75)) return;
+  K.bar(x, z, y + .55, x, z, y + 1.3, .05, P.iron, 'mirror ball chain'); K.box(x, z, y, .56, .56, .56, 0x6a6a78, {what:'mirror ball'});
+  [[-.12, .1], [.13, .3], [-.05, .4], [.1, .06], [-.15, .26]].forEach(([d, h], k) => { const c = [0xffffff, A, 0x60c8ff][k % 3]; G(x + d, z + .29, y + h, .11, .02, .11, c); G(x - d, z - .29, y + h + .05, .11, .02, .11, c); G(x + .29, z + d, y + h + .1, .02, .11, .11, c); G(x - .29, z - d, y + h, .02, .11, .11, c); }); }); }
+// THE GHOST TRAIN'S OWN LOOKS (Tom, 14 Dec, round 2: "they all look like the same dark brown room"). Each ride keeps the dark but has ONE
+// accent colour that glows: a neon line round the room on the flats, lanterns, glowing paint on the flats (o.motif), eyes in the dark, and
+// strings of bulbs overhead; the brick above the flats is boarded over in a dark shade of it; and ONE big set piece on its far wall that says
+// its name (o.big). Every glow goes into the act's glow mesh (no draw call); every board joins the pier's merged mesh.
+function funGhostDress(K, o, far, side){ const P = K.P, A2 = o.accent, G = funGhostGlow(K), H = o.h || 2.5, C = (c, f) => new THREE.Color(c).multiplyScalar(f).getHex(), mix = (c, d, t) => new THREE.Color(c).lerp(new THREE.Color(d), t).getHex();
+  const soft = mix(A2, 0xffffff, .5), deep = mix(A2, 0x0c0c12, .8); let k = 0;
+  K.opt(() => far.concat(side).forEach(e => { const i = k++; K.onWall(e[0], e[1], e[2], e[3], () => {
+    [-.25, .25].forEach((d, j) => K.box(d, -.05, H + .25, .48, .04, 1.4 + .5*whash(i, j, 395), C(deep, .75 + .5*whash(i, j, 396)), {what:'upper flat'}));
+    G(0, .07, H - .12, 1.0, .05, .09, A2); if (o.bigSet && o.bigSet.has(e)) return;
+    if (o.motif) o.motif(G, i, A2, soft, H);
+    if (whash(i, K.r.id, 397) < .3){ const y = .8 + 1.1*whash(i, 2, 397), x = (whash(i, 3, 397) - .5)*.5; G(x - .09, .07, y, .09, .03, .05, soft); G(x + .09, .07, y, .09, .03, .05, soft); } }); }));
+  side.forEach((e, i) => { if (i % 3 !== 1 || (o.bigSet && o.bigSet.has(e))) return; K.opt(() => K.onWall(e[0], e[1], e[2], e[3], () => { if (!K.fits(0, .1, 1.5, .34, .2, .66)) return;
+    K.box(0, .03, 2.0, .1, .12, .1, P.iron, {what:'lantern bracket'}); K.box(0, .1, 1.5, .32, .2, .06, P.iron, {what:'lantern'}); K.box(0, .1, 2.06, .34, .2, .08, P.iron, {what:'lantern cap'}); K.glow(0, .1, 1.56, .22, .14, .5, A2); })); });
+  K.opt(() => { for (let z = 1.2; z < K.Z - .4; z += 1.8) K.bulbs(.5, z, 3.6, K.X - .5, z + .5, 3.55, Math.max(4, Math.round(K.X*1.5)), .35, [A2, soft, A2, 0xffffff]); });
+}
+// a ticket hut: odd boards, a dark hatch with a ledge, a patched roof, a pennant (its hatch faces +z)
+function funHut(K, x, z, cols, k){ const P = K.P; for (let i = 0; i < 3; i++) K.box(x - .4 + i*.4, z, 0, .39, .8, 1.95 + .1*whash(i, k, 341), cols[(i + k) % cols.length], {what:'ticket hut'});
+  K.box(x, z + .41, 1.05, .7, .04, .55, P.black, {what:'ticket hatch'}); K.box(x, z + .5, .98, .9, .22, .06, P.woodD, {what:'ticket ledge'}); K.box(x, z + .05, 2.02, 1.5, 1.15, .1, [P.red, P.navy, P.green][k % 3], {rx:.12, rz:.05, what:'hut roof'}); K.box(x + .3, z + .1, 2.1, .5, .4, .04, P.pale, {rx:.12, rz:.05, ry:.3, what:'roof patch'}); funFlag(K, x - .5, z - .2, 2.0, .9, P.gold, -.05); }
+// a gull on something (it looks about)
+function funGull(K, x, z, y, ry){ const c = Math.cos(ry || 0), s = Math.sin(ry || 0), P = K.P; K.box(x, z, y + .1, .34, .2, .18, 0xf4f4f0, {ry, what:'gull'}); K.box(x - .04*c, z + .04*s, y + .2, .3, .22, .06, 0x9aa0a8, {ry, what:'gull'}); K.box(x + .16*c, z - .16*s, y + .24, .14, .14, .16, 0xf4f4f0, {ry, what:'gull'}); K.box(x + .27*c, z - .27*s, y + .28, .1, .05, .05, P.gold, {ry, what:'gull'}); [-.05, .05].forEach(o => K.box(x + o*s, z + o*c, y, .03, .03, .1, P.orange, {what:'gull'})); }
+// a lifebelt hung on a wall that faces +z
+function funBelt(K, x, z, y){ const P = K.P; K.box(x, z, y, .62, .1, .62, P.cream, {what:'lifebelt'}); K.box(x, z + .02, y + .2, .22, .1, .22, P.navy, {what:'lifebelt'}); [[-.28, 0], [.28, 0], [-.28, .47], [.28, .47]].forEach(([dx, dy]) => K.box(x + dx, z + .03, y + dy, .12, .11, .15, P.red, {what:'lifebelt'})); }
+// ==== THE RIDES' DRESSING (kit end) ====
+// ---- each ride's own set (docs/act3-plan.md 'THE RIDES' DRESSING' has the list; the door each is seen from is in its comment) ----
+const FUN_DRESS = {
+  // 301 Hook-a-Duck (door: south, looking north). The duck stall along the back: a trough of sea water with wooden ducks bobbing in it, prizes
+  // on its shelves, a striped awning, DUCKS over the counter; the big PRIZE duck on its roof lights up with the PRIZE lamp
+  301(K){ const P = K.P, Y = 0xe8c832; funHoard(K, [P.gold, P.sky, P.cream, P.sky], {skip:(x, z) => z < 3});
+    funBoards2(K, -.4, 12.4, -.3, 0, 2.75, [P.gold, P.sky, P.cream, P.sky, 0xd8b040, P.pale], {bw:.55});
+    [2.7, 7.9, 12.3].forEach((u, k) => K.box(u, 1.0, 0, .16, .16, 2.45 + .1*k, P.woodD, {rz:(k - 1)*.04, what:'stall post'}));
+    funAwning(K, 2.4, 12.6, -.3, 2.95, 1.6, [P.red, P.cream]);
+    K.box(5.4, .78, 0, 4.5, .56, .66, P.woodL, {what:'duck trough'}); K.box(5.4, .78, .66, 4.3, .4, .04, P.sea, {what:'duck trough water'}); [3.2, 7.6].forEach(u => K.box(u, .78, 0, .12, .62, .74, P.woodD, {what:'duck trough'}));
+    [[3.7, .72, 0], [4.5, .86, 1.2], [5.3, .74, -.5], [6.2, .84, 2.4], [7.0, .74, .4]].forEach(([u, v, ry], k) => { K.box(u, v, .7, .24, .18, .15, Y, {ry, what:'duck'}); K.box(u + .09*Math.cos(ry), v - .09*Math.sin(ry), .82, .13, .13, .13, Y, {ry, what:'duck'}); K.box(u + .18*Math.cos(ry), v - .18*Math.sin(ry), .84, .07, .06, .04, P.orange, {ry, what:'duck beak'}); });
+    [1.25, 1.95].forEach((y, j) => { K.box(7.4, -.12, y, 8.6, .3, .06, P.woodD, {what:'prize shelf'});
+      for (let k = 0; k < 9; k++){ const u = 3.5 + k*.95 + .2*j, t = (k + j*2) % 4, c = [P.pink, P.teal, P.orange, P.purple, P.cream][(k*3 + j) % 5];
+        if (t === 0){ K.box(u, -.1, y + .06, .3, .22, .3, 0x9a6a3a, {what:'prize bear'}); K.box(u, -.1, y + .36, .22, .2, .2, 0x9a6a3a, {what:'prize bear'}); }
+        else if (t === 1) K.box(u, -.1, y + .06, .26, .26, .26, c, {ry:.5, what:'prize ball'});
+        else if (t === 2){ K.box(u, -.1, y + .06, .14, .14, .3, c, {what:'prize bottle'}); K.box(u, -.1, y + .36, .07, .07, .1, P.cream, {what:'prize bottle'}); }
+        else { K.box(u, -.1, y + .06, .34, .2, .2, c, {what:'prize box'}); K.box(u, -.1, y + .06, .06, .22, .22, P.cream, {what:'prize box'}); } } });
+    // the fascia over the counter's right end, its word, and the PRIZE duck on top of it
+    K.box(9.9, 1.1, 2.75, 3.6, .1, .86, P.navy, {what:'stall fascia'}); K.word('DUCKS', 9.9, 1.16, 2.9, .12, P.gold);   // (PLACEHOLDER, funlook.301.word)
+    const duck = (y, c, s) => [[10.2, .8, y, 1.0*s, .6*s, .6*s, c], [10.55, .8, y + .5*s, .46*s, .46*s, .46*s, c], [10.86, .8, y + .62*s, .22*s, .2*s, .12*s, P.orange], [9.72, .8, y + .42*s, .2*s, .5*s, .2*s, c]];
+    duck(3.66, 0xb89a28, 1).forEach(q => K.box(...q, {what:'prize duck'})); K.box(10.62, 1.04, 4.3, .08, .02, .08, P.black, {what:'prize duck eye'});
+    K.lit(duck(3.63, 0xfff06a, 1.06).concat([[9.3, .8, 4.5, .12, .12, .12, 0xffffff], [11.3, .8, 4.3, .12, .12, .12, 0xffffff], [10.2, .8, 4.75, .12, .12, .12, 0xffffff]]), K.r.out[0]);
+    // left of the goal board: a tall pole with a lifebelt and a pennant
+    funFlag(K, 3.1, -.1, 2.7, 1.5, P.red, .1); K.box(3.3, 1.12, 1.55, .6, .1, .6, P.cream, {what:'lifebelt'}); K.box(3.3, 1.14, 1.75, .22, .1, .2, P.navy, {what:'lifebelt'}); [[3.02, 1.55], [3.58, 1.55], [3.02, 2.0], [3.58, 2.0]].forEach(([u, y]) => K.box(u, 1.15, y, .12, .11, .15, P.red, {what:'lifebelt'}));
+    // the deep end on the right: crates and barrels of prizes
+    K.confetti(36); funCrate(K, 9.0, 1.7, 0, .8, 1);
+    // lily pads painted on the pond (each with a flower), and white ripple rings
+    [[2, 5.2], [3.2, 8.6], [8.6, 7.4], [10.2, 6.2], [9.6, 8.5], [1.4, 8.2], [4, 2.4], [10.6, 3.2], [7.6, 8.8]].forEach(([x, z], k) => K.decal(x, z, k % 3 === 2 ? [[0, -.4, .8, .07, 0xd8e8f4], [0, .4, .8, .07, 0xd8e8f4], [-.4, 0, .07, .8, 0xd8e8f4], [.4, 0, .07, .8, 0xd8e8f4]] : [[0, 0, .7, .7, 0x1a6a6a, k], [.05, .05, .5, .5, 0x2a8a7c, k], [.1, 0, .2, .2, P.pink, k + .7], [.1, 0, .09, .09, P.cream, k]])); funCrate(K, 9.95, 1.72, 0, .7, 2); funCrate(K, 9.4, 1.72, .8, .6, 3); funBarrel(K, 11.0, 1.7, 0, 1); funBarrel(K, 11.85, 1.55, 0, 2); K.box(11.0, 1.7, .88, .3, .3, .28, Y, {ry:.6, what:'duck'});
+    // down both sides: leaning lamp posts, bulbs across, bunting along
+    funLampPost(K, -.22, 1.9, 3.72, -.1, 0); funLampPost(K, -.22, 6.0, 3.5, .12, 1); funLampPost(K, 12.24, 2.4, 3.7, .1, 2); funLampPost(K, 12.24, 7.6, 3.4, -.08, 3);
+    K.bulbs(-.3, 1.9, 3.7, 12.3, 2.4, 3.7, 16, .12); K.bulbs(-.1, 6.0, 3.5, 12.2, 7.6, 3.4, 16, .5);
+    K.bunting(-.25, 2.0, 2.95, -.2, 5.9, 2.9, 7, .2); K.bunting(12.25, 6.9, 2.9, 12.3, 9.3, 2.8, 4, .15);
+    // by the door: the ticket barrel, crates to sit on
+    funBarrel(K, 1.0, 9.1, 0, 3); funCrate(K, 2.0, 9.15, 0, .7, 4); funCrate(K, 11.0, 9.1, 0, .8, 5); funBarrel(K, 10.1, 9.9, 0, 4); funCrate(K, 3.0, 10, 0, .75, 6); funCrate(K, 3.9, 9.95, 0, .6, 7); funCrate(K, 3.1, 10, .75, .55, 8);
+  },
+
+  // 302 The Rowing-Boat Dodgems (door: west). The boat hire: whitewashed boards with navy trim both sides of the way out, a RED rowing boat and
+  // a BLUE one stood on end, each with a lantern that lights with its own lamp; over the way out an arch, BOATS, and the BIG lantern (the BIG lamp)
+  302(K){ const P = K.P, out = K.r.out, WALL = [P.cream, 0xe4dccc, P.navy, P.cream, P.sky]; funHoard(K, [P.cream, P.navy, P.cream, P.sky], {h0:1.2, h1:2.6, skip:(x, z) => z < 1 || (z > 1.6 && z < 10.4 && (x < -2 || x > 12))});
+    [[-.4, 3.4], [6.6, 10.4]].forEach(([x0, x1], s) => { funBoards2(K, x0, x1, -.34, 0, 2.3, WALL, {bw:.5, seed:312 + s}); K.box((x0 + x1)/2, -.28, 2.2, x1 - x0 - .1, .16, .12, P.navy, {what:'wall rail'}); });
+    const boat = (x, col, dark, cell) => { K.box(x, .5, 0, .95, .44, 2.3, col, {what:'boat on end'}); K.box(x, .5, 2.3, .7, .4, .34, col, {what:'boat on end'}); K.box(x, .5, 2.64, .4, .34, .24, col, {what:'boat on end'}); K.box(x, .5, 1.85, .97, .46, .12, P.cream, {what:'boat stripe'});
+      K.box(x, .7, .12, .78, .08, 2.15, P.woodL, {what:'boat inside'}); [.75, 1.55].forEach(y => K.box(x, .78, y, .8, .14, .08, dark, {what:'boat seat'})); K.box(x, .5, 0, 1.0, .5, .1, dark, {what:'boat keel'});
+      K.box(x, .86, 2.5, .05, .05, .3, P.iron, {what:'boat lantern'}); K.box(x, .86, 2.2, .22, .22, .28, 0xa8842a, {what:'boat lantern'}); K.lit([[x, .86, 2.18, .3, .3, .34, 0xffe27a], [x, .86, 2.6, .1, .1, .1, 0xffffff]], cell); };
+    boat(.25, P.red, 0x8a1a12, out[0]); boat(9.75, 0x2a5ad8, 0x1a3a9a, out[1]);
+    K.bar(7.3, -.24, .25, 8.7, -.24, 2.05, .07, P.woodL, 'oar'); K.bar(8.7, -.24, .25, 7.3, -.24, 2.05, .07, P.woodL, 'oar'); K.box(8.72, -.24, 1.9, .2, .05, .42, P.red, {rz:-.66, what:'oar blade'}); K.box(7.28, -.24, 1.9, .2, .05, .42, 0x2a5ad8, {rz:.66, what:'oar blade'}); funBelt(K, 8.0, -.24, .85);
+    K.box(3.28, -.3, 0, .18, .18, 3.25, P.woodD, {rz:.03, what:'arch post'}); K.box(6.72, -.3, 0, .18, .18, 3.3, P.woodD, {rz:-.02, what:'arch post'}); K.box(5, -.3, 3.1, 4.0, .2, .2, P.woodD, {rz:.015, what:'arch beam'});
+    funFascia(K, 'BOATS', 5, -.2, 3.34, .11, P.navy, P.cream);   // (PLACEHOLDER, funlook.302.word)
+    K.box(5, -.3, 4.2, .1, .1, .3, P.iron, {what:'big lantern'}); K.box(5, -.3, 4.5, .5, .5, .52, 0xa8842a, {what:'big lantern'}); K.box(5, -.3, 5.02, .62, .62, .08, P.iron, {what:'big lantern'}); K.lit([[5, -.3, 4.47, .58, .58, .58, 0xffe27a], [4.4, -.3, 4.7, .14, .1, .14, 0xffffff], [5.6, -.3, 4.7, .14, .1, .14, 0xffffff], [5, -.3, 5.2, .14, .1, .14, 0xffffff]], out[2]);
+    // down both sides of the pool: lamp posts on the mooring edge, bulbs across the water, bunting, oars in a rack, lifebelts
+    funLampPost(K, -3.22, 3.4, 4.3, .12, 0); funLampPost(K, -3.22, 8.6, 3.6, .1, 1); funLampPost(K, 13.22, 3.4, 4.3, -.12, 2); funLampPost(K, 13.22, 8.6, 3.5, -.1, 3);
+    K.bulbs(-3.1, 3.4, 4.3, 13.1, 3.4, 4.3, 24, .6); K.bulbs(-3.1, 8.6, 3.6, 13.1, 8.6, 3.5, 24, .9);
+    K.bunting(-3.25, 3.6, 2.95, -3.25, 8.4, 2.95, 8, .2); K.bunting(13.25, 3.6, 2.95, 13.25, 8.4, 2.9, 8, .2);
+    [[-3.25, 1], [13.25, -1]].forEach(([x, sd], s) => { K.box(x, 6, .9, .1, 1.5, .1, P.woodD, {what:'oar rack'}); K.box(x, 6, .2, .1, 1.5, .1, P.woodD, {what:'oar rack'});
+      [5.5, 6, 6.5].forEach((z, k) => { K.box(x + sd*.1, z, 0, .07, .07, 1.9, P.woodL, {what:'oar'}); K.box(x + sd*.1, z, 1.9, .07, .22, .45, [P.red, P.cream, 0x2a5ad8][(k + s) % 3], {what:'oar blade'}); }); });
+    // a row of beach huts' fronts down each side (boards, a little pitched roof each)
+    const huts = () => { funBoards2(K, 0, 8.8, 0, 0, 2.3, [P.cream, P.red, P.cream, P.sky, P.cream, P.gold, P.cream, P.navy], {bw:.55, rag:.2, seed:342}); for (let k = 0; k < 4; k++){ const x = 1.1 + k*2.2, c = [P.red, P.navy, P.green, P.red][k]; K.box(x - .5, .16, 2.4, 1.25, .3, .1, c, {rz:.45, what:'hut roof'}); K.box(x + .5, .16, 2.4, 1.25, .3, .1, c, {rz:-.45, what:'hut roof'}); K.box(x, .08, .1, .6, .06, 1.5, [P.navy, P.red, P.sky, P.green][k], {what:'hut door'}); } };
+    K.frame(-3.38, 10.4, 3, huts); K.frame(13.38, 1.6, 1, huts);
+    funGull(K, 6.72, -.3, 3.3, 2.2); funPile(K, .3, 12.15, 3, 1); K.confetti(40);
+    // painted arrows round the pool (the dodgems' one-way) and a compass rose
+    [[-1, 5, 0], [-1, 8, 0], [11.4, 5, Math.PI], [11.4, 8, Math.PI], [3.2, 10.6, Math.PI/2], [7, 1.6, -Math.PI/2]].forEach(([x, z, ry]) => K.decal(x, z, [[0, .1, .16, .7, 0xe8eef2, ry], [-.14*Math.cos(ry) - .2*Math.sin(ry), -.2*Math.cos(ry) + .14*Math.sin(ry), .16, .4, 0xe8eef2, ry + .7], [.14*Math.cos(ry) - .2*Math.sin(ry), -.2*Math.cos(ry) - .14*Math.sin(ry), .16, .4, 0xe8eef2, ry - .7]])); funPile(K, 7.4, 12.15, 3, 2); funBarrel(K, -1.9, 10.95, 0, 5); funCrate(K, 11.9, 10.95, 0, .5, 6);
+  },
+  // 303 The Haunted Lamp (door: west): the fortune teller's tent. Purple and gold drapes all round, her table with the crystal ball (it glows, and
+  // a little sheet ghost peeps over the drape, while the haunted lamp is lit), candles on brass stands, stars on strings under the roof
+  303(K){ const P = K.P, out = K.r.out, DR = [P.purple, 0x48205f, P.purple, 0x6a3a8a]; funHoard(K, DR, {h0:1.4, h1:2.6, skip:(x, z) => z < 1}); const star = (x, z, y, s) => { K.box(x, z, y, s, .04, s, P.gold, {rz:Math.PI/4, what:'star'}); K.box(x, z, y, s, .04, s, P.gold, {what:'star'}); };
+    [[-.4, 3.4], [6.6, 10.4]].forEach(([x0, x1], s) => { funBoards2(K, x0, x1, -.34, 0, 2.9, DR, {bw:.45, rag:.12, seed:313 + s, what:'drape'}); K.box((x0 + x1)/2, -.3, 2.86, x1 - x0 + .1, .14, .1, P.gold, {what:'drape rail'}); });
+    K.frame(10.36, 3.4, 1, () => { funBoards2(K, 0, 5.2, 0, 0, 2.8, DR, {bw:.45, rag:.12, seed:323, what:'drape'}); K.box(2.6, .04, 2.76, 5.3, .14, .1, P.gold, {what:'drape rail'}); [1.2, 2.6, 4.0].forEach((x, k) => star(x, .08, 1.9 - .3*(k % 2), .3)); });
+    K.frame(-.36, 8.6, 3, () => { funBoards2(K, 0, 5.2, 0, 0, 2.8, DR, {bw:.45, rag:.12, seed:333, what:'drape'}); K.box(2.6, .04, 2.76, 5.3, .14, .1, P.gold, {what:'drape rail'}); [1.2, 4.0].forEach((x, k) => star(x, .08, 1.9 - .3*k, .3)); });
+    [7.4, 8.5, 9.6].forEach((x, k) => star(x, -.26, 2.0 - .35*(k % 2), .32));
+    // her table and the crystal ball, her high-backed chair
+    K.box(8.4, 2.1, 0, 1.3, 1.3, .8, P.purple, {what:'fortune table'}); K.box(8.4, 2.1, .74, 1.38, 1.38, .06, P.gold, {what:'fortune table'}); K.box(8.4, 2.1, .8, .34, .34, .12, P.brass, {what:'crystal ball stand'}); K.box(8.4, 2.1, .92, .5, .5, .5, 0x8ab4d0, {what:'crystal ball'}); K.box(8.4, 2.1, .95, .44, .44, .44, 0xa8cce0, {ry:.78, what:'crystal ball'});
+    K.box(8.4, .95, 0, .7, .6, .5, P.woodD, {what:'her chair'}); K.box(8.4, .7, .5, .7, .1, 1.2, 0x6a3a8a, {what:'her chair'}); K.box(8.4, .7, 1.7, .8, .12, .12, P.gold, {what:'her chair'});
+    [[7.9, 2.4, .3], [8.9, 1.8, -.4], [8.8, 2.5, .1]].forEach(([x, z, ry], k) => K.box(x, z, .8, .2, .3, .02, [P.cream, P.pink, P.sky][k], {ry, what:'fortune card'}));
+    K.lit([[8.4, 2.1, .9, .58, .58, .58, 0xb8fff0], [8.4, 2.1, 1.6, .1, .1, .1, 0xffffff], [8.0, 2.1, 1.75, .08, .08, .08, 0xffffff], [8.8, 2.1, 1.85, .08, .08, .08, 0xffffff],
+      [9.7, .15, 2.85, .6, .3, .7, 0xf0f4ff], [9.7, .15, 3.5, .5, .3, .12, 0xf0f4ff], [9.55, .31, 3.2, .1, .02, .14, 0x202030], [9.85, .31, 3.2, .1, .02, .14, 0x202030], [9.32, .15, 2.95, .14, .2, .4, 0xf0f4ff], [10.08, .15, 2.95, .14, .2, .4, 0xf0f4ff]], out[0]);
+    // candles on brass stands down both sides, a trunk of her things, bottles on a shelf
+    [[9.45, 4.4], [9.45, 7.9], [.55, 5.2], [.55, 7.2]].forEach(([x, z], k) => { K.box(x, z, 0, .3, .3, .06, P.brass, {what:'candle stand'}); K.box(x, z, .06, .08, .08, 1.2 + .15*(k % 2), P.brass, {what:'candle stand'}); K.box(x, z, 1.26 + .15*(k % 2), .26, .26, .05, P.brass, {what:'candle stand'}); K.box(x, z, 1.31 + .15*(k % 2), .12, .12, .3, P.cream, {what:'candle'}); K.glow(x, z, 1.63 + .15*(k % 2), .08, .08, .12, 0xffc050); });
+    funCrate(K, 1.5, 1.6, 0, .9, 3); K.box(1.5, 1.6, .9, .98, .98, .12, P.purple, {ry:.1, what:'trunk cloth'}); funBarrel(K, 2.7, 2.2, 0, 2);
+    K.box(.2, 2.2, 1.4, .3, 2.2, .06, P.woodD, {what:'shelf'}); [1.4, 1.9, 2.4, 2.9].forEach((z, k) => { K.box(.2, z, 1.46, .16, .16, .3, [P.teal, P.pink, P.green, P.orange][k], {what:'potion'}); K.box(.2, z, 1.76, .08, .08, .1, P.cream, {what:'potion'}); });
+    funFascia(K, 'FORTUNES', 8.5, -.2, 3.0, .1, 0x2a1a3a, P.gold);   // (PLACEHOLDER, funlook.303.word)
+    // stars and a moon on strings under the roof
+    [[2.2, 6.9, 2.75], [6.8, 5.2, 2.9], [7.2, 8.4, 2.7], [2.6, 3.6, 2.9], [5, 4, 3.05], [3, 9.4, 2.8]].forEach(([x, z, y], k) => { K.bar(x, z, y + .2, x, z, y + 1.1, .02, P.black, 'star string'); if (k === 4){ K.box(x, z, y - .25, .5, .06, .5, 0xe8e0b0, {what:'moon'}); K.box(x + .14, z, y - .2, .3, .08, .4, 0x241a3a, {what:'moon'}); } else star(x, z, y - .15, .3); });
+    // by the door: the all-seeing eye on a board, and what she has not unpacked
+    K.box(8.6, 10.6, 0, .14, .14, 2.3, P.woodD, {what:'eye board'}); K.box(8.6, 10.5, 1.3, 1.5, .1, 1.0, 0x2a1a3a, {what:'eye board'}); K.box(8.6, 10.42, 1.55, 1.1, .06, .5, P.cream, {what:'eye board'}); K.box(8.6, 10.39, 1.62, .36, .06, .36, P.sky, {what:'eye board'}); K.box(8.6, 10.36, 1.72, .14, .06, .16, P.black, {what:'eye board'});
+    K.confetti(30); funPile(K, 7.6, 11.9, 4, 4); funPile(K, .3, 12.15, 3, 5);
+    // stars and moons woven into the carpet
+    [[4, 2], [6, 2.6], [5, 10.4], [3.4, 4.2], [7.4, 4.4], [2.4, 8.2], [8, 8.4], [6.4, 10.6], [4.4, 11.2], [2.6, 6]].forEach(([x, z], k) => K.decal(x, z, k % 3 ? [[0, 0, .42, .42, 0xd8c8a0], [0, 0, .42, .42, 0xd8c8a0, Math.PI/4]] : [[0, 0, .5, .5, 0xc8c0e0], [.14, -.08, .4, .44, 0x3a2058]])); funLampPost(K, 9.9, 9.6, 3.2, -.1, 2);
+  },
+  // 304 The Carousel (door: west). Along the back: a slice of the carousel itself, sea-horses on brass poles under a red-and-gold canopy (its
+  // lights flash with the lamp); the pirates' steam organ down the right side; a ticket hut
+  304(K){ const P = K.P, out = K.r.out, T = 0x3ab0a0, TD = 0x2a8a7c; funHoard(K, [P.red, P.gold, P.cream, P.gold], {h0:1.2, h1:2.4, skip:(x, z) => z < 2});
+    funBoards2(K, -.4, 10.4, -.36, 0, 2.9, [P.cream, P.gold, P.cream, P.sky, P.cream, P.red], {bw:.65, rag:0}); K.box(5, .32, 0, 10.8, 1.5, .3, P.red, {what:'carousel deck'}); K.box(5, 1.05, .24, 10.8, .06, .1, P.gold, {what:'carousel deck'});
+    [.9, 2.5, 4.1, 8.1, 9.6].forEach((x, k) => { const h = k % 2 ? 1.25 : .85, z = .4; K.box(x, z, .3, .08, .08, 2.5, P.brass, {what:'brass pole'});
+      K.box(x, z, h, .8, .32, .42, T, {what:'sea-horse'}); K.box(x + .3, z, h + .38, .28, .28, .46, T, {what:'sea-horse'}); K.box(x + .46, z, h + .72, .44, .26, .24, T, {what:'sea-horse'}); K.box(x + .7, z, h + .7, .14, .16, .12, TD, {what:'sea-horse'});
+      K.box(x + .5, z + .135, h + .84, .07, .02, .07, P.black, {what:'sea-horse eye'}); K.box(x - .46, z, h - .25, .2, .2, .55, TD, {what:'sea-horse tail'}); K.box(x - .3, z, h - .4, .3, .2, .18, TD, {what:'sea-horse tail'}); K.box(x + .1, z, h + .42, .3, .06, .24, P.gold, {what:'sea-horse fin'}); K.box(x - .05, z, h + .42, .34, .36, .06, P.red, {what:'saddle'}); });
+    for (let k = 0; k < 18; k++){ const x = -.4 + (k + .5)*.6; K.box(x, .35, 2.9, .6, 1.9, .2, k % 2 ? P.red : P.gold, {what:'canopy'}); K.box(x, 1.3, 2.68, .3, .06, .24, k % 2 ? P.gold : P.red, {what:'canopy fringe'}); }
+    K.box(5, .3, 3.1, 7, 1.3, .3, P.cream, {what:'canopy top'}); K.box(5, .3, 3.4, 3, .8, .25, P.red, {what:'canopy top'}); funFlag(K, 5, .3, 3.65, 1.1, P.gold);
+    K.lit(Array.from({length:14}, (_, k) => [-.1 + k*.78, 1.32, 2.94, .16, .16, .16, [0xffe27a, 0xff7a60, 0x7ad0ff][k % 3]]).concat([[5, .3, 4.8, .3, .1, .3, 0xffe27a, .78], [5, .3, 4.8, .3, .1, .3, 0xffe27a]]), out[0]);
+    funFascia(K, 'CAROUSEL', 2.35, 1.24, 3.0, .09, P.navy, P.gold);   // (PLACEHOLDER, funlook.304.word)
+    // the organ, down the right side (its pipes all different lengths), a drum on top
+    K.frame(10.38, 4.1, 1, () => { K.box(2.1, .3, 0, 3.8, .5, 1.5, P.cream, {what:'organ'}); K.box(2.1, .56, .2, 3.4, .04, 1.1, P.red, {what:'organ'}); K.box(2.1, .3, 1.5, 4.0, .6, .1, P.gold, {what:'organ'});
+      for (let k = 0; k < 8; k++) K.box(.55 + k*.44, .3, 1.6, .22, .22, .5 + .9*Math.abs(Math.sin(k*1.1 + .4)), P.brass, {what:'organ pipe'}); [[1.2, .5], [2.1, .7], [3.0, .5]].forEach(([x, s]) => K.box(x, .6, .75, s, .04, s, P.gold, {rz:Math.PI/4, what:'organ'}));
+      K.box(4.3, .3, 0, .5, .5, .9, 0x8a5a2a, {what:'organ drum'}); K.box(4.3, .3, .9, .56, .56, .06, P.cream, {what:'organ drum'}); });
+    funHut(K, .52, 2.55, [P.red, P.gold, P.cream], 1); funLampPost(K, 10.2, 2.6, 3.5, -.1, 0); funLampPost(K, -.2, 8.4, 3.5, .1, 1); funLampPost(K, 10.25, 9.0, 3.4, -.1, 2);
+    K.bulbs(-.1, 8.4, 3.5, 10.1, 9.0, 3.4, 18, .6); K.bunting(10.3, 9.2, 2.9, 10.3, 11.8, 2.85, 5, .15); K.bunting(-.3, 8.6, 2.9, -.3, 11.8, 2.85, 5, .15);
+    K.confetti(40); funPile(K, 7.7, 11.8, 4, 3); funPile(K, .3, 12.15, 3, 6); funGull(K, .52, 2.55, 2.12, .6);
+  },
+  // 305 The Hall of Mirrors (door: south). Its own mirrors get gilt crests; behind them a crazy fence of tall painted boards; a gold SUN
+  // over the REAL lamp's side and a silver MOON over the MIRROR lamp's (each lights with its lamp: never both), MIRRORS over the far end
+  305(K){ const P = K.P, out = K.r.out, FN = [P.purple, P.teal, P.pink, P.cream, 0x6a3a8a, P.sky]; let n = 0;
+    K.eachEdge((x, z, nx, nz) => { const k = n++, ax = nz !== 0, cx = x + nx*.14, cz = z + nz*.14; K.opt(() => { K.box(cx, cz, 1.7, ax ? .98 : .1, ax ? .1 : .98, .1, P.gold, {what:'mirror crest'}); if (k % 2) K.box(cx, cz, 1.8, ax ? .3 : .1, ax ? .1 : .3, .2, P.gold, {what:'mirror crest'}); });
+      const h = 2.3 + 1.2*whash(k, 5, 351), bx = x + nx*.36, bz = z + nz*.36; if (whash(k, 7, 351) < .75) K.opt(() => K.box(bx, bz, 0, ax ? .9 : .1, ax ? .1 : .9, h, FN[k % FN.length], {what:'crazy fence'})); if (k % 5 === 2) K.box(bx, bz, h - .5, ax ? .5 : .12, ax ? .12 : .5, .5, P.gold, {ry:ax ? 0 : 0, rz:ax ? Math.PI/4 : 0, rx:ax ? 0 : Math.PI/4, what:'fence diamond'}); });
+    const disc = (z, c, c2, cell, moon) => { K.box(-.36, z, 0, .16, .16, 3.0, P.woodD, {what:'sign post'}); K.box(-.3, z, 2.6, .12, 1.0, 1.0, c, {what:moon ? 'moon sign' : 'sun sign'}); if (moon) K.box(-.26, z - .22, 2.75, .12, .6, .8, 0x30284a, {what:'moon sign'}); else [0, 1, 2, 3].forEach(i => K.box(-.3, z, 3.02, .1, .2, 1.4, c, {rx:i*Math.PI/4, what:'sun sign'}));
+      K.lit([[-.24, z, 2.56, .14, 1.08, 1.08, c2]].concat(moon ? [[-.2, z - .22, 2.75, .14, .6, .8, 0x30284a]] : []), cell); };
+    disc(2.9, 0xb89a28, 0xffe27a, out[0], false); disc(7.4, 0x9aa0b0, 0xe8f0ff, out[1], true);
+    K.box(7.0, -3.36, 0, .16, .16, 3.4, P.woodD, {what:'sign post'}); K.box(11.0, -3.36, 0, .16, .16, 3.4, P.woodD, {what:'sign post'}); funFascia(K, 'MIRRORS', 9, -3.3, 2.5, .13, P.purple, P.gold);   // (PLACEHOLDER, funlook.305.word)
+    K.bulbs(12.36, .5, 3.3, 12.36, 9.2, 3.3, 14, .4); funLampPost(K, 12.36, 9.4, 3.5, -.1, 1); funLampPost(K, 12.36, .2, 3.5, -.1, 2);
+    K.confetti(30); funPile(K, .2, 10.15, 3, 7); funPile(K, 10.4, 10.15, 3, 8);
+    // painted footprints wandering off the wrong way (it is a maze)
+    for (let k = 0; k < 9; k++){ const x = 9.6 - k*.2 + (k % 2 ? .18 : -.18), z = 8.8 - k*.62; K.decal(x, z, [[0, 0, .16, .3, 0x6a8ab0, .2], [0, -.2, .12, .1, 0x6a8ab0, .2]]); }
+  },
+  // 306 The Chip Shop Sign (door: east). The chip shop itself down the right side: counter, striped awning, cones of chips; on its roof a big
+  // wooden FISH and a cone of CHIPS that light turn about with the two lamps. Benches and a vinegar barrel on the left, gulls after the chips
+  306(K){ const P = K.P, out = K.r.out, BR = [0xb0503a, P.cream, 0x9a3a2a, P.cream], CH = 0xe8c040; funHoard(K, [0x3a7a5a, P.cream, 0x2a6a4a, P.cream], {h0:1.2, h1:2.4, skip:(x, z) => z < 1 || x > 7 || x < 2});
+    K.frame(10.38, 2.95, 1, () => { funBoards2(K, 0, 8.4, 0, 0, 2.95, BR, {bw:.6, seed:316}); funAwning(K, -.1, 8.5, 0, 3.1, 2.3, [P.navy, P.cream]);
+      K.box(4.2, 1.85, 0, 7.6, .5, 1.0, P.cream, {what:'counter'}); K.box(4.2, 1.85, 1.0, 7.8, .62, .08, P.red, {what:'counter'}); [.2, 8.2].forEach(x => K.box(x, 1.05, 0, .12, 2.0, 2.5, 0x9a3a2a, {what:'kiosk side'}));
+      [1.0, 2.6, 5.0, 6.6].forEach((x, k) => { K.box(x, 1.85, 1.08, .22, .22, .3, k % 2 ? P.cream : 0xe8e0d0, {what:'chip cone'}); K.box(x, 1.85, 1.3, .3, .3, .1, k % 2 ? P.red : P.cream, {what:'chip cone'}); [[-.07, .05], [.06, -.04], [0, .08], [.08, .07]].forEach(([dx, dz], i) => K.box(x + dx, 1.85 + dz, 1.36, .06, .06, .22 + .05*i, CH, {rz:(i - 1.5)*.12, what:'chips'})); });
+      K.box(3.8, 1.85, 1.08, .12, .12, .34, 0x7a4a22, {what:'vinegar'}); K.box(4.1, 1.85, 1.08, .14, .14, .2, P.cream, {what:'salt'}); K.box(7.4, 1.8, 1.08, .5, .3, .06, 0xe8e0d0, {ry:.3, what:'fish in paper'}); K.box(7.4, 1.8, 1.14, .4, .14, .06, 0xc89a4a, {ry:.3, what:'fish in paper'});
+      K.box(4.2, .2, 0, 3.0, .4, 1.3, P.iron, {what:'fryer'}); K.box(4.2, .2, 1.3, 3.1, .5, .08, P.brass, {what:'fryer'}); [1.4, 7.0].forEach((x, k) => { K.box(x, .12, 1.5, 1.2, .06, .8, P.black, {what:'menu board'}); K.box(x, .14, 1.44, 1.3, .08, .08, P.woodD, {what:'menu board'}); [0, 1, 2].forEach(i => K.box(x - .1, .16, 2.1 - i*.22, .8 - .2*i, .03, .06, P.cream, {what:'menu chalk'})); }); });
+    // over the far wall, where the door view looks: FISH (the fish) and CHIPS (the cone), each lit by its own lamp
+    K.frame(-.7, -.5, 0, () => {
+      const fish = (c, c2, s) => [[2.2, .25, 3.3, 1.5*s, .2, .7*s, c], [3.05, .25, 3.48, .3*s, .2, .34*s, c], [1.2, .25, 3.3, .3, .2, .9*s, c2], [1.42, .25, 3.48, .2, .2, .5*s, c2], [2.3, .25, 3.98, .6, .16, .2, c2], [2.2, .25, 3.12, .5, .16, .2, c2]];
+      fish(0x5a84a0, 0x4a6e88, 1).forEach(q => K.box(...q, {what:'fish sign'})); K.box(2.75, .37, 3.72, .12, .03, .12, P.black, {what:'fish sign'}); [1.7, 2.9].forEach(x => K.opt(() => K.box(x, .25, 2.9, .1, .1, .45, P.woodD, {what:'sign leg'})));
+      K.lit(fish(0x9adfff, 0x6ab8e8, 1.04).map(q => (q[1] = .29, q)), out[0]);
+      const cone = (c, c2, cc) => [[10.9, .25, 3.3, .44, .2, .4, c], [10.9, .25, 3.7, .7, .2, .34, c2], [10.9, .25, 4.04, .96, .2, .14, c]].concat([-.36, -.18, 0, .18, .36].map((dx, i) => [10.9 + dx, .25, 4.1, .12, .14, .55 + .16*(i % 2) + .1*(i === 2), cc]));
+      cone(P.cream, P.red, 0xc8a030).forEach((q, i) => K.box(...q, {rz:i > 2 ? (i - 5)*.1 : 0, what:'chips sign'})); [10.6, 11.2].forEach(x => K.opt(() => K.box(x, .25, 2.9, .1, .1, .45, P.woodD, {what:'sign leg'})));
+      K.lit(cone(0xfff4e0, 0xff6a50, 0xffe060).map(q => (q[1] = .29, q)), out[1]); });
+    // the far wall, both sides of the way out; benches and the vinegar barrel on the left
+    [[-.4, 3.4], [6.6, 10.4]].forEach(([x0, x1], s) => { funBoards2(K, x0, x1, -.34, 0, 3.7, [0x3a7a5a, P.cream, 0x2a6a4a, P.cream], {bw:.55, seed:326 + s}); K.opt(() => funAwning(K, x0, x1, -.3, 3.5, 1.2, [P.red, P.cream])); });
+    K.frame(-.36, 10.6, 3, () => { funBoards2(K, 0, 9.4, 0, 0, 3.1, [0x3a7a5a, P.cream, 0x2a6a4a, P.cream], {bw:.6, seed:336, rag:.3}); K.opt(() => funAwning(K, 0, 9.4, 0, 3.0, 1.5, [P.red, P.cream])); [2.6, 6.6].forEach(x => { K.box(x, .1, 1.6, 1.2, .06, .8, P.black, {what:'menu board'}); [0, 1, 2].forEach(i => K.box(x - .1, .14, 2.2 - i*.22, .8 - .2*i, .03, .06, P.cream, {what:'menu chalk'})); }); [1.6, 5.2].forEach(x => { K.box(x, .55, .4, 1.8, .4, .08, P.woodL, {what:'bench'}); [-.75, .75].forEach(d => K.box(x + d, .55, 0, .1, .36, .4, P.woodD, {what:'bench'})); K.box(x, .25, .7, 1.8, .08, .3, P.woodL, {what:'bench'}); });
+      funBarrel(K, 3.4, .6, 0, 1); K.box(3.4, .6, .88, .16, .16, .34, 0x7a4a22, {what:'vinegar'}); funBelt(K, 7.6, .08, .7); funGull(K, 1.2, .55, .48, 1.2); funGull(K, 8.6, .1, 1.5, -.5); });
+    funLampPost(K, -.25, 1.0, 3.9, .1, 0); funLampPost(K, -.25, 11.2, 3.4, .1, 1); K.bulbs(-.15, 1.0, 3.9, 7.8, 2.9, 3.6, 14, .25); K.bulbs(-.15, 11.2, 3.4, 7.8, 11.3, 3.0, 14, .5);
+    K.confetti(36); funGull(K, 8.3, 11.6, 0, 2.6); funPile(K, .3, 12.15, 3, 9);
+    // round 2 (306 was one of the two weakest): the kiosk lit up like a real chippy at night, a warm strip of light under the awning, the
+    // fryer's glow, the menus' chalk lines, red and white stripes down the counter's front
+    K.frame(10.38, 2.95, 1, () => { const G = funGhostGlow(K); G(4.2, 2.05, 2.55, 7.6, .06, .06, 0xffd890); G(4.2, .45, 1.0, 2.6, .04, .2, 0xff9a40);
+      [1.4, 7.0].forEach(x => [1.65, 1.85, 2.05].forEach((y, j) => G(x - .1*j, .17, y, .8 - .2*j, .02, .05, 0xf4f0e0)));
+      for (let k = 0; k < 13; k++) K.box(.7 + k*.58, 2.11, .05, .28, .02, .9, P.red, {what:'counter stripe'}); });
+    // a fish painted on the tiles by the door, and one by the counter
+    [[3.4, 10.6, 0], [6.6, 3, 2.6], [3, 2.6, .6]].forEach(([x, z, ry]) => { const c = Math.cos(ry), sn = Math.sin(ry), q = (dx, dz, w, d, col) => [dx*c + dz*sn, -dx*sn + dz*c, w, d, col, ry]; K.decal(x, z, [q(0, 0, .9, .4, 0xe890b0), q(-.55, 0, .2, .5, 0xe890b0), q(-.42, 0, .2, .26, 0xe890b0), q(.1, 0, .4, .5, 0xf0b0c8), q(.32, -.08, .08, .08, 0x1c1c22)]); }); funPile(K, 8.3, 12.15, 3, 2);
+  },
+
+  // 307 The Lighthouse (door: east): the keeper's yard. Red and white boards all round, a model lighthouse over the far wall whose lamp and beams
+  // light with the ride's lamp, lobster pots, buoys, a rowing boat's oars, gulls
+  307(K){ const P = K.P, out = K.r.out, RW = [P.red, P.cream, 0xb02418, P.cream]; funHoard(K, RW, {h0:1.1, h1:3.4, trim:true});
+    funOver(K, 'LIGHT', 1.6, 3.5, .12, P.navy, P.cream);   // (PLACEHOLDER, funlook.307.word)
+    const lh = (c1, c2) => [[8.6, -.3, 3.4, .9, .5, .5, c1], [8.6, -.3, 3.9, .8, .5, .5, c2], [8.6, -.3, 4.4, .7, .5, .5, c1], [8.6, -.3, 4.9, .9, .6, .1, 0x2a2a30]];
+    K.opt(() => { K.box(8.2, -.3, 0, .14, .14, 3.4, P.woodD, {what:'sign post'}); K.box(9.0, -.3, 0, .14, .14, 3.4, P.woodD, {what:'sign post'}); }); lh(P.red, P.cream).forEach(q => K.box(...q, {what:'model lighthouse'})); K.box(8.6, -.3, 5.0, .5, .4, .45, 0x6a6a52, {what:'model lighthouse lamp'}); K.box(8.6, -.3, 5.45, .7, .5, .12, 0x2a2a30, {what:'model lighthouse'});
+    K.lit([[8.6, -.3, 4.98, .56, .46, .5, 0xffe27a], [7.4, -.3, 5.15, 1.6, .1, .14, 0xfff0a0], [9.8, -.3, 5.15, 1.6, .1, .14, 0xfff0a0]], out[0]);
+    K.opt(() => { [[1.2, 1.4], [2.3, 2.3], [1, 2.6]].forEach(([x, z], k) => { K.box(x, z, 0, .8, .6, .5, 0x8a6a3a, {ry:k, what:'lobster pot'}); K.box(x, z, .5, .7, .5, .06, P.rope, {ry:k, what:'lobster pot'}); }); [[2.6, 1.2, P.orange], [.4, 3.2, P.red], [3, 10.6, P.orange]].forEach(([x, z, c]) => { K.box(x, z, 0, .45, .45, .5, c, {what:'buoy'}); K.box(x, z, .5, .3, .3, .2, P.cream, {what:'buoy'}); K.box(x, z, .7, .06, .06, .5, P.iron, {what:'buoy'}); });
+      funBarrel(K, 1.2, 10.4, 0, 1); funCrate(K, 2.2, 11.2, 0, .7, 2); funCrate(K, 8.6, 10.6, 0, .8, 3); funBarrel(K, 9.6, 11.2, 0, 4); funGull(K, 8.6, 10.6, .82, 1); });
+    funLampPost(K, -.25, 5, 3.6, .1, 0); funLampPost(K, 10.25, 5, 3.6, -.1, 1); K.bulbs(-.15, 5, 3.6, 10.15, 5, 3.6, 18, .5); K.bunting(-.3, 5.2, 2.9, -.3, 8.4, 2.9, 5, .15); K.confetti(36);
+    [[2, 6], [8, 9], [3, 8.4], [8.4, 3.2]].forEach(([x, z], k) => K.decal(x, z, [[0, 0, .6, .6, 0xe8eef2, k], [0, 0, .34, .34, 0x2a5a8a, k], [0, 0, .7, .12, 0xe8eef2, k], [0, 0, .12, .7, 0xe8eef2, k]]));
+  },
+  // 308 The Strength Tester (door: east): the strongman's pitch. Teal and cream boards, his barbells and painted weights, a great mallet, a row
+  // of stars over the back that light with the lamp, STRONG
+  308(K){ const P = K.P, out = K.r.out; funHoard(K, [P.green, P.cream, 0x3a7a3a, P.cream], {h0:1.3, h1:3.4, trim:true});
+    funOver(K, 'STRONG', 3, 3.5, .12, P.navy, P.gold);   // (PLACEHOLDER, funlook.308.word)
+    [6.2, 7.4, 8.6].forEach((x, k) => { K.box(x, -.3, 3.3, .1, .1, .5, P.woodD, {what:'star post'}); funStar(K, x, -.26, 3.8, .7, 0xb89a28, out[0]); });
+    K.opt(() => { const bar = (x, z, y, L) => { K.box(x, z, y + .2, L, .08, .08, P.iron, {what:'barbell'}); [-1, 1].forEach(sd => { K.box(x + sd*L/2, z, y, .2, .5, .5, P.black, {what:'barbell weight'}); K.box(x + sd*L/2, z, y + .17, .22, .52, .14, P.cream, {what:'barbell weight'}); }); };
+      bar(1.5, 8, 0, 1.6); bar(1.6, 9.4, 0, 1.2); K.box(2.6, 10.8, 0, .7, .7, .7, P.black, {what:'big weight'}); K.box(2.6, 10.8, .7, .3, .1, .2, P.iron, {what:'big weight'}); K.box(2.6, 10.45, .2, .4, .02, .3, P.cream, {what:'big weight'});
+      K.bar(.4, 10.6, 0, .9, 10.6, 1.9, .1, P.woodL, 'mallet'); K.box(.9, 10.6, 1.8, .5, .7, .45, P.woodD, {rz:-.25, what:'mallet'}); funBarrel(K, .5, 8.8, 0, 2); funCrate(K, .6, 11.8, 0, .7, 3); funCrate(K, 8.6, 12.1, 0, .5, 4); });
+    funLampPost(K, -.25, 3, 4.1, .1, 0); funLampPost(K, 10.25, 2.2, 4.1, -.1, 1); K.bulbs(-.15, 3, 4.1, 10.15, 2.2, 4.1, 18, .2); K.bunting(-.3, 1.2, 2.9, -.3, 6.2, 2.9, 7, .2); K.confetti(40);
+    [[2, 2], [8, 9.6], [6, 10.6], [2.4, 4.6]].forEach(([x, z], k) => K.decal(x, z, [[0, 0, .5, .5, 0xe8e0d0], [0, 0, .5, .5, 0xe8e0d0, Math.PI/4]]));
+  },
+  // 309 The High Striker (door: south, the Big Top's first ring): the striker's tower up the back with its bell (it lights with the lamp),
+  // tiers of circus benches round the ring, STRIKER
+  309(K){ const P = K.P, out = K.r.out; funHoard(K, [0x8a5a2a, P.cream, 0xb08a50, P.cream], {h0:1.2, h1:2.6});
+    K.opt(() => K.eachEdge((x, z, nx, nz) => { if (z < 1) return; const ax = nz !== 0; K.box(x + nx*.3, z + nz*.3, 0, ax ? 1 : .3, ax ? .3 : 1, .5, P.woodL, {what:'circus bench'}); }));
+    K.box(6, -.3, 0, .9, .16, 5.2, P.cream, {what:'striker tower'}); K.box(6, -.2, 0, .2, .06, 4.9, P.red, {what:'striker tower'}); for (let k = 0; k < 9; k++) K.box(6.3, -.2, .5 + k*.5, .25, .06, .06, P.navy, {what:'striker mark'});
+    K.box(6, -.3, 5.2, 1.3, .3, .14, P.woodD, {what:'striker tower'}); funBell(K, 6, -.1, 5.2, .7, out[0]);
+    funOver(K, 'STRIKER', 2.6, 3.1, .11, P.navy, P.gold);   // (PLACEHOLDER, funlook.309.word)
+    funLampPost(K, -.25, 5.5, 3.5, .1, 0); K.bulbs(-.15, 5.5, 3.5, 6, -.2, 4.6, 14, .5); K.bulbs(6, -.2, 4.6, 12.3, 2.4, 3.4, 14, .5); K.confetti(40);
+    K.opt(() => { funBarrel(K, 10.6, 1.2, 0, 1); funCrate(K, 11.6, 1.4, 0, .7, 2); funCrate(K, 1, 9.4, 0, .7, 3); funBarrel(K, 11.4, 9.2, 0, 4); });
+    [[3, 3], [9.6, 7.4], [3.4, 8], [9.4, 2.4]].forEach(([x, z]) => K.decal(x, z, [[0, 0, .5, .5, 0xe8e0d0], [0, 0, .5, .5, 0xe8e0d0, Math.PI/4]]));
+  },
+  // 310 The Treasure Alarm (door: west): the strongroom. Iron-banded timber all round, the treasure chest open at the back (its gold shines and
+  // the alarm bell over it rings bright while the alarm lamp is on), KEEP OUT ropes, TREASURE
+  310(K){ const P = K.P, out = K.r.out; funHoard(K, [0x6a4a2a, 0x7a5530, 0x5a3c18, 0x8a6a3a], {h0:1.4, h1:3.2}); let n = 0;
+    K.opt(() => K.eachEdge((x, z, nx, nz) => { if (n++ % 3) return; const ax = nz !== 0; K.box(x + nx*.36, z + nz*.36, 1.0, ax ? 1 : .06, ax ? .06 : 1, .12, P.iron, {what:'iron band'}); }));
+    K.opt(() => { K.box(8.6, 1.4, 0, 1.6, 1.0, .8, 0x7a4a22, {what:'treasure chest'}); [7.9, 8.6, 9.3].forEach(x => K.box(x, 1.4, 0, .12, 1.04, .84, P.iron, {what:'treasure chest'})); K.box(8.6, .85, .8, 1.6, .16, .9, 0x7a4a22, {rx:-.3, what:'chest lid'}); K.box(8.6, 1.4, .8, 1.4, .8, .14, 0xb89a28, {what:'treasure'});
+      [[8.2, 1.3], [8.8, 1.5], [9, 1.2]].forEach(([x, z], k) => K.box(x, z, .94, .2, .2, .12, [P.pink, P.teal, 0xb89a28][k], {ry:k, what:'treasure'})); });
+    K.lit([[8.6, 1.4, .8, 1.44, .84, .18, 0xffe27a], [8.1, 1.3, 1.2, .1, .1, .1, 0xffffff], [9.1, 1.5, 1.35, .1, .1, .1, 0xffffff], [8.6, 1.2, 1.5, .1, .1, .1, 0xffffff]], out[0]);
+    K.box(8.6, -.3, 3.3, .1, .1, .9, P.iron, {what:'alarm bell arm'}); funBell(K, 8.6, -.1, 4.2, .6, out[0]);
+    funOver(K, 'TREASURE', 1.7, 3.3, .1, 0x3a2414, P.gold);   // (PLACEHOLDER, funlook.310.word)
+    funLampPost(K, -.25, 6, 3.4, .1, 0); funLampPost(K, 10.25, 6, 3.4, -.1, 1); K.bulbs(-.15, 6, 3.4, 10.15, 6, 3.4, 18, .5); K.confetti(30);
+    K.opt(() => { funBarrel(K, 7.6, 2.6, 0, 1); funCrate(K, 9.6, 2.8, 0, .7, 2); funCrate(K, .6, 12.1, 0, .5, 3); funBarrel(K, 8.6, 12.1, 0, 4); });
+    [[2.6, 2.4], [7.4, 9.6], [2.4, 10.6]].forEach(([x, z]) => K.decal(x, z, [[0, 0, .7, .14, 0xc8c0b0, .78], [0, 0, .7, .14, 0xc8c0b0, -.78]]));
+  },
+  // 311 Three Cheers (door: west, the Big Top's big ring): the bandstand. Three great stars over the way out that light with the lamp, drums and
+  // horns, pennants, CHEERS
+  311(K){ const P = K.P, out = K.r.out; funHoard(K, [0x5a2a6a, P.gold, 0x6a3a8a, P.cream], {h0:1.3, h1:3.0});
+    [1.2, 5, 8.8].forEach((x, k) => { K.opt(() => K.box(x, -.3, 0, .12, .12, 3.6 + (k === 1 ? .6 : 0), P.woodD, {what:'star post'})); funStar(K, x, -.24, 3.9 + (k === 1 ? .6 : 0), .9, 0xb89a28, out[0]); });
+    // on the tent's own wall to the left, where the door view looks: three more stars (they light too) and the word
+    [3.6, 6.2, 9.4].forEach(z => K.opt(() => K.onWall(-1.5, z, -1, 0, () => funCut(K, 'star', 0xb89a28, 0xffe27a, out[0]))));
+    K.opt(() => K.onWall(-1.5, 7.8, -1, 0, () => funFascia(K, 'CHEERS', 0, .03, 2.9, .11, 0x5a2a6a, P.gold)));   // (PLACEHOLDER, funlook.311.word)
+    // round 2 (311 was one of the two weakest): the crowd in its grandstand, painted flat on the tent's wall under the word (all of it above 1.2: nothing to walk into), all cheering, arms up; a string of
+    // bulbs along the tent and a purple and gold scalloped valance on top of it
+    K.opt(() => { for (let k = 0; k < 9; k++){ const z = 2.2 + k*.95, c = [P.red, P.sky, P.green, P.orange, P.pink, P.teal, P.gold, P.purple, P.navy][k], sk = [0xe8c0a0, 0xc08a60, 0x8a5a3a][k % 3], up = k % 2;
+      K.onWall(-1.5, z, -1, 0, () => { K.box(0, .05, 1.2, .96, .05, .1, P.woodD, {what:'grandstand rail'}); K.box(0, .02, 1.2, .42, .04, .9, c, {what:'crowd'}); K.box(0, .04, 2.12, .3, .04, .3, sk, {what:'crowd'}); K.box(0, .06, 2.2, .2, .02, .06, P.black, {what:'crowd'}); K.box(0, .05, 2.36, .34, .03, .08, [P.black, 0x7a4a22, P.gold][k % 3], {what:'crowd'});
+        [-1, 1].forEach(sd => K.box(sd*.3, .03, 1.9 + (up ? .2 : 0), .1, .04, .55, sk, {rz:sd*(up ? -.35 : -.7), what:'crowd'})); if (k % 3 === 1) K.box(.34, .05, 2.55, .3, .02, .2, [P.gold, P.pink, P.sky][k % 3], {rz:.3, what:'crowd flag'}); }); }
+      K.onWall(-1.5, 6.4, -1, 0, () => { for (let k = 0; k < 18; k++) K.box(-4 + k*.5, .04, 3.5 - (k % 2)*.12, .46, .04, .3 + (k % 2)*.12, k % 2 ? P.gold : 0x5a2a6a, {what:'valance'}); }); });
+    K.opt(() => K.bulbs(-1.2, 1.6, 3.2, -1.2, 11, 3.2, 16, .3));
+    K.opt(() => { [[.8, .9], [2.2, 1.0]].forEach(([x, z], k) => { K.box(x, z, 0, .7, .7, .6, k ? P.red : P.navy, {what:'drum'}); K.box(x, z, .6, .76, .76, .06, P.cream, {what:'drum'}); K.box(x, z, .1, .76, .76, .06, P.gold, {what:'drum'}); }); K.box(1.5, .7, .7, .08, .08, .9, P.brass, {what:'horn'}); K.box(1.5, .8, 1.5, .3, .3, .3, P.brass, {what:'horn'});
+      funCrate(K, 9.6, 1, 0, .7, 2); funBarrel(K, 8.2, 1, 0, 3); funCrate(K, .6, 12.1, 0, .5, 4); funCrate(K, 9.2, 12.1, 0, .5, 5); });
+    K.bulbs(-.6, .8, 3.4, 10.6, .8, 3.4, 20, .4); K.bunting(-.4, .9, 2.9, 3.4, .9, 2.9, 6, .15); K.bunting(6.6, .9, 2.9, 10.4, .9, 2.9, 6, .15); K.confetti(40);
+    [[1, 5], [9, 5], [1.4, 8.6], [9.4, 2.6], [8.6, 10.4]].forEach(([x, z]) => K.decal(x, z, [[0, 0, .5, .5, 0xe8e0d0], [0, 0, .5, .5, 0xe8e0d0, Math.PI/4]]));
+  },
+  // 312 The Bell Ringer (door: west): the bell tower across the back, its great bell under a little roof (it shines with the lamp), ropes down,
+  // teal and cream boards, BELL
+  312(K){ const P = K.P, out = K.r.out; funHoard(K, [0x2a5a3a, P.cream, 0x3a6a4a, P.gold], {h0:1.3, h1:3.0});
+    [3.4, 6.6].forEach(x => K.box(x, .3, 0, .3, .3, 4.6, P.woodD, {what:'bell tower'})); K.box(5, .3, 4.6, 3.8, .5, .2, P.woodD, {what:'bell tower'}); [0, 1].forEach(k => K.box(5 + (k ? .95 : -.95), .3, 5.1, 2.2, .7, .12, P.red, {rz:k ? -.5 : .5, what:'bell roof'}));
+    K.box(5, .3, 1.6, 3.4, .12, .14, P.woodD, {what:'bell tower'}); K.box(5, .3, 3.2, 3.4, .12, .14, P.woodD, {what:'bell tower'}); K.bar(3.5, .3, 1.6, 6.5, .3, 3.2, .1, P.woodL, 'bell tower brace'); funBell(K, 5, .3, 4.6, 1.1, out[0]);
+    K.box(5.3, .5, 1.2, .05, .05, 2.2, P.rope, {what:'bell rope'});
+    funOver(K, 'BELL', 1.6, 3.1, .13, P.navy, P.gold, .8);   // (PLACEHOLDER, funlook.312.word)
+    K.opt(() => { funBarrel(K, 8.2, .6, 0, 1); funCrate(K, 9.2, .8, 0, .8, 2); funCrate(K, 9.6, 5, 0, .7, 3); funBarrel(K, 9.6, 7.4, 0, 4); funCrate(K, 9.6, 9.6, 0, .6, 5); funGull(K, 9.2, .8, .82, 2); });
+    funLampPost(K, 10.2, 3, 3.5, -.1, 0); funLampPost(K, 10.2, 10.6, 3.4, -.1, 1); K.bulbs(6.6, .3, 4.5, 10.3, 3, 3.5, 8, .3); K.bulbs(3.4, .3, 4.5, -.2, 2.6, 3.4, 8, .3); K.bunting(10.3, 3.2, 2.9, 10.3, 10.4, 2.9, 10, .2); K.confetti(40);
+    [[2.4, 3.4], [7.6, 10.4], [3, 10.6]].forEach(([x, z]) => K.decal(x, z, [[0, 0, .5, .5, 0xe8e0d0], [0, 0, .5, .5, 0xe8e0d0, Math.PI/4]]));
+  },
+
+  // ---- the ghost train's seven repairs and the last ride: scenery flats on the walls, painted boards on the floor, cut-outs that light ----
+  // THE GHOST TRAIN (313-319): each ride its own accent colour that glows (funGhostDress) and its own big set piece on the far wall, so that
+  // from the door the seven read apart at a glance (Tom, 14 Dec, round 2). Accents: 313 electric blue, 314 violet, 315 hot pink, 316 slime
+  // green, 317 orange, 318 scoreboard red, 319 sea green.
+  // 313 Track Power: the station. Slate blue flats; across the far wall a stretch of the ghost train's own track seen side on, its live rail
+  // fizzing blue, a cart on it and a great bolt over it; lightning painted on the flats; bolts that light with the END lantern
+  313(K){ const o = K.r.out; funGhostRoom(K, {walls:[0x1e3a5a, 0x2a4a6a, 0x16304c, 0x8aa0b4], accent:0x3a8cff, things:[['bolt', 0x6aa8c8, 0xc0f0ff, o[0]], ['ghost', 0xd8d8e0, 0xffffff, null], ['bolt', 0x6aa8c8, 0xc0f0ff, o[0]]], word:'POWER', wordCols:[0x16263a, 0x9ac8ff], hang:[.55, .65, 2.6],   // (PLACEHOLDER, funlook.313.word)
+    motif:(G, i, A, s, H) => { if (i % 2) return; const y = 1.1 + .4*whash(i, 1, 398); G(.05, .07, y + .3, .08, .03, .26, s); G(-.02, .07, y + .24, .2, .03, .07, s); G(-.08, .07, y, .08, .03, .28, s); },
+    big:(K, G, W, A) => { const P = K.P, w = W - .6, y = 1.2;
+      for (let x = -w/2; x <= w/2; x += .42) K.box(x, .1, y, .24, .1, .14, P.woodD, {what:'track sleeper'});
+      K.box(0, .12, y + .14, w + .2, .1, .1, P.iron, {what:'track rail'}); G(0, .19, y + .08, w + .2, .04, .05, A);
+      const cx = -w/4; K.box(cx, .12, y + .3, 1.2, .1, .55, 0x7a1a22, {what:'ghost cart'}); K.box(cx, .14, y + .85, 1.3, .1, .08, P.brass, {what:'ghost cart'}); K.box(cx + .45, .13, y + .93, .2, .1, .4, 0x7a1a22, {what:'ghost cart'});
+      [-.35, .35].forEach(d => K.box(cx + d, .15, y + .2, .26, .1, .26, P.iron, {what:'cart wheel'})); G(cx - .3, .19, y + .5, .5, .03, .2, 0xd8e0ff);
+      const bx = w/4; [[.12, 2.5, .34, .5], [0, 2.1, .34, .5], [.18, 1.85, .62, .3], [.06, 1.45, .32, .46], [-.06, 1.05, .26, .46]].forEach(([dx, yy, ww, hh]) => G(bx + dx, .12, yy - .4, ww, .05, hh, A));
+      [[-.3, 2.6], [.5, 2.2], [-.4, 1.7], [.45, 1.2]].forEach(([dx, yy]) => G(bx + dx, .12, yy - .4, .08, .04, .08, 0xffffff)); } }); },
+  // 314 The Doors: violet flats; the ride's own great double doors on the far wall, violet light spilling from the crack between them and from
+  // under them; glowing keyholes on the flats; the painted doors light with the DOORS lamp, Gerald the ghost
+  314(K){ const o = K.r.out; funGhostRoom(K, {walls:[0x3a1e52, 0x4a2a66, 0x2e1844, 0x7a6a8a], accent:0xb070ff, things:[['doors', 0x5a2a8a, 0xb88aff, o[0]], ['ghost', 0xd8d8e0, 0xffffff, null]], every:3, word:'DOORS', wordCols:[0x24123a, 0xd0b0ff],   // (PLACEHOLDER, funlook.314.word)
+    motif:(G, i, A) => { if (i % 3 !== 1) return; G(0, .07, 1.25, .16, .03, .16, A); G(0, .07, 1.0, .07, .03, .25, A); },
+    big:(K, G, W, A) => { const P = K.P, w = Math.min(2.4, W - .5), lw = w/2 - .05;
+      [-1, 1].forEach(sd => { const x = sd*(lw/2 + .04); K.box(x, .1, 0, lw, .1, 2.55, 0x2a1438, {what:'great door'}); [.35, 1.2, 2.05].forEach(y => K.box(x, .16, y, lw - .1, .04, .1, P.iron, {what:'door strap'}));
+        for (let q = 1; q < 3; q++) K.box(x - lw/2 + q*lw/3, .155, .05, .03, .03, 2.45, 0x1a0c24, {what:'door plank'}); K.box(sd*.22, .18, 1.25, .14, .08, .14, P.brass, {what:'door ring'}); });
+      G(0, .16, .02, .07, .04, 2.5, A); G(0, .16, 0, w, .04, .06, A); G(-.5, .16, 1.55, .12, .04, .12, A); G(-.5, .16, 1.38, .05, .04, .18, A);
+      K.box(0, .1, 2.6, w + .5, .14, .25, 0x24123a, {what:'door lintel'}); G(0, .18, 2.66, w + .2, .04, .06, A);
+      [-1, 1].forEach(sd => K.box(sd*(w/2 + .2), .1, 0, .2, .14, 2.6, 0x24123a, {what:'door post'})); } }); },
+  // 315 Flashing Skeletons: the skeletons' disco. Black and plum flats sprinkled with hot pink and blue dots; on the far wall the band's stage,
+  // a pink neon arch round a giant dancing skeleton; a mirror ball overhead; a skeleton band on the walls that flashes with the SKELETON lamp
+  315(K){ const o = K.r.out, sk = ['skeleton', 0xc8c2a8, 0xfffff0, o[0]]; funGhostRoom(K, {walls:[0x22222a, 0x4a1a3a, 0x22222a, 0x5a2048], accent:0xff4ab8, things:[sk, sk, sk, sk], litAll:true, word:'BONES', wordCols:[0x16161c, 0xffa0d8],   // (PLACEHOLDER, funlook.315.word)
+    motif:(G, i, A, s) => { for (let q = 0; q < 3; q++) G((whash(i, q, 398) - .5)*.8, .07, .3 + 1.8*whash(q, i, 399), .1, .03, .1, [A, 0x60c8ff, s][(i + q) % 3]); },
+    big:(K, G, W, A) => { const P = K.P, w = Math.min(2.6, W - .4);
+      [-1, 1].forEach(sd => G(sd*w/2, .12, .1, .1, .04, 2.3, A)); G(0, .12, 2.4, w + .1, .04, .1, A); G(0, .12, 2.2, w*.6, .04, .08, 0x60c8ff);
+      FUN_CUT.skeleton(0xe0dac0).forEach(q => K.box(q[0]*1.25 + (q[0] < -.3 ? 0 : 0), .1, q[2]*1.2 - .05, q[3]*1.25, .06, q[5]*1.2, q[6], {rz:q[0] < -.3 ? -.5 : 0, what:'giant skeleton'})); } }); funDisco(K, 0xff4ab8); },
+  // 316 The Scare: swamp green and plum flats dripping with glowing slime; a giant coffin stands on the far wall, its lid ajar and green light
+  // and eyes in the crack; bats, a coffin and the BOO ghost, each lit by its own lamp
+  316(K){ const L = t => { const f = K.r.fixed.find(q => q.t === 'lamp' && q.tag === t); return f ? [f.x, f.y] : K.r.out[0]; };
+    funGhostRoom(K, {walls:[0x1e3a22, 0x2a4a2a, 0x3a2a4a, 0x24402a], accent:0x7cff3a, things:[['bat', 0x2a2a32, 0xc0a0ff, L('BATS')], ['coffin', 0x6a4a2a, 0xffc080, L('COFFIN')], ['ghost', 0xd8d8e0, 0xffffff, L('BOO')]], word:'SCARE', wordCols:[0x16161c, 0x9ad070],   // (PLACEHOLDER, funlook.316.word)
+      motif:(G, i, A, s, H) => { for (let q = 0; q < 2; q++){ const x = (whash(i, q, 398) - .5)*.8, l = .15 + .5*whash(q, i, 399); G(x, .07, H - .1 - l, .07, .03, l, A); G(x, .07, H - .2 - l, .11, .03, .11, A); } },
+      big:(K, G, W, A) => { const c = 0x3a2414, c2 = 0x2a180c;
+        [[0, .5, .75], [.5, .9, .95], [1.4, .5, 1.15], [1.9, .45, .85]].forEach(([y, h, w]) => { K.box(-.06, .1, y, w, .08, h, c2, {what:'giant coffin'}); K.box(.08, .17, y, w, .06, h, c, {what:'giant coffin lid'}); });
+        G(-.36, .19, .55, .06, .04, 1.7, A); G(-.24, .21, 1.55, .08, .03, .06, 0xffffff); G(-.24, .21, 1.38, .08, .03, .06, 0xffffff);
+        G(.08, .21, .9, .1, .03, .8, A); G(.08, .21, 1.45, .4, .03, .1, A); } }); },
+  // 317 The Junctions: rust and cream flats with glowing orange arrows every way; on the far wall a railway points signpost, its arrows lit
+  // orange; the treasure chest (it shines with the TREASURE lamp), bats and a skeleton for the targets
+  317(K){ const f = K.r.fixed.find(q => q.t === 'lamp'), tr = f ? [f.x, f.y] : K.r.out[0]; funGhostRoom(K, {walls:[0x5a2a14, 0x3a2a22, 0x6a3a1a, 0xc8b8a0], accent:0xff8c1a, things:[['chest', 0x7a4a22, 0xffe27a, tr], ['bat', 0x2a2a32, 0xc0a0ff, null], ['skeleton', 0xc8c2a8, 0xfffff0, null]], word:'POINTS', wordCols:[0x2a1408, 0xffb060],   // (PLACEHOLDER, funlook.317.word)
+    motif:(G, i, A) => { if (i % 2) return; const sd = (i >> 1) % 2 ? 1 : -1, y = 1.0 + .6*whash(i, 1, 398); G(0, .07, y, .5, .03, .07, A); G(sd*.25, .07, y - .07, .07, .03, .21, A); G(sd*.32, .07, y - .02, .07, .03, .11, A); },
+    big:(K, G, W, A) => { const P = K.P; K.box(0, .1, 0, .16, .12, 2.5, P.woodD, {what:'signpost'});
+      [[1, 2.05], [-1, 1.6], [1, 1.15]].forEach(([sd, y]) => { K.box(sd*.55, .12, y, 1.0, .06, .32, 0xd8ccb0, {what:'signpost arm'}); K.box(sd*1.12, .12, y + .06, .14, .06, .2, 0xd8ccb0, {what:'signpost arm'});
+        G(sd*.5, .16, y + .13, .7, .04, .06, A); G(sd*.85, .16, y + .07, .07, .04, .18, A); G(sd*.92, .16, y + .11, .07, .04, .1, A); });
+      K.box(0, .1, 2.5, .3, .12, .3, P.iron, {what:'signpost cap'}); G(0, .17, 2.58, .14, .04, .14, A); } }); },
+  // 318 The Score Board: charcoal and crimson flats with marquee bulbs; on the far wall the score board itself, three glowing red numbers in a
+  // brass frame ringed with bulbs; stars that light with the SCORE lamp
+  318(K){ const o = K.r.out, st = ['star', 0xb89a28, 0xffe27a, o[0]]; funGhostRoom(K, {walls:[0x4a1420, 0x2a2a30, 0x5a1a2a, 0x3a3a44], accent:0xff3048, things:[st, st, st], litAll:true, word:'SCORE', wordCols:[0x22232a, 0xe8b830], hang:[.75, .8, 2.35],   // (PLACEHOLDER, funlook.318.word)
+    motif:(G, i, A, s, H) => { for (let q = 0; q < 4; q++) G(-.375 + q*.25, .07, H - .32, .07, .03, .07, (i + q) % 2 ? A : 0xffd060); },
+    big:(K, G, W, A) => { const P = K.P, w = Math.min(2.6, W - .4), y0 = .95, h = 1.3; K.box(0, .1, y0, w, .08, h, 0x121216, {what:'score board'});
+      [[0, y0 - .06, w + .14, .08], [0, y0 + h - .02, w + .14, .08]].forEach(([x, y, ww, hh]) => K.box(x, .12, y, ww, .06, hh, P.brass, {what:'score board frame'})); [-1, 1].forEach(sd => K.box(sd*(w/2 + .03), .12, y0, .08, .06, h, P.brass, {what:'score board frame'}));
+      for (let x = -w/2 + .1; x < w/2; x += .3){ G(x, .17, y0 + h + .08, .08, .04, .08, 0xffd060); G(x, .17, y0 - .14, .08, .04, .08, 0xffd060); }
+      const seg = {9:'abcdfg', 0:'abcdef', 7:'abc'}, dw = Math.min(.5, w/4), dh = .85, t = .08;
+      [9, 9, 0].forEach((d, k) => { const x = (k - 1)*dw*1.5, b = y0 + .22; [...seg[d]].forEach(c => { const q = {a:[x, b + dh - t, dw, t], g:[x, b + dh/2 - t/2, dw, t], d:[x, b, dw, t], f:[x - dw/2 + t/2, b + dh/2, t, dh/2], b:[x + dw/2 - t/2, b + dh/2, t, dh/2], e:[x - dw/2 + t/2, b, t, dh/2], c:[x + dw/2 - t/2, b, t, dh/2]}[c]; G(q[0], .16, q[1], q[2], .04, q[3], A); }); }); } }); },
+  // 319 Definitely Not a Plank: the sea painted all round (sea-green and foam) with glowing wave crests; on the far wall a pirate ship's side,
+  // its portholes lit, and THE plank sticking out overhead; shark fins that light with the PLANK lamp, a ghost
+  319(K){ const o = K.r.out; funGhostRoom(K, {walls:[0x12403a, 0x1f5a50, 0x0e3430, 0x8ac0b4], h:2.7, every:1, accent:0x2affb4, things:[['fin', 0x6a7a8a, 0xd0e8ff, o[0]], ['fin', 0x6a7a8a, 0xd0e8ff, o[0]], ['ghost', 0xd8d8e0, 0xffffff, null]], litAll:true, word:'PLANK', wordCols:[0x12302c, 0xc0d8d0],   // (PLACEHOLDER, funlook.319.word)
+    motif:(G, i, A, s) => { for (let q = 0; q < 4; q++) G(-.375 + q*.25, .07, .3 + .1*Math.sin(i*2 + q*1.6), .25, .03, .06, q % 2 ? A : s); },
+    big:(K, G, W, A) => { const P = K.P, w = Math.min(3, W - .4);
+      [[0, .6, w], [.6, .7, w + .2], [1.3, .55, w + .1]].forEach(([y, h, ww], k) => { for (let x = -ww/2 + .25; x < ww/2; x += .5) K.box(x, .1, y, .48, .08, h, [0x5a3418, 0x6a4020, 0x4a2a12][(((k + Math.round(x*2)) % 3) + 3) % 3], {what:'ship side'}); });
+      K.box(0, .14, 1.85, w + .3, .1, .12, P.woodD, {what:'ship rail'}); [-.8, 0, .8].forEach(x => { if (Math.abs(x) > w/2 - .3) return; K.box(x, .15, .85, .4, .06, .4, P.brass, {what:'porthole'}); G(x, .18, .9, .28, .04, .3, A); });
+      K.box(0, .6, 2.32, .5, 1.3, .08, 0xc4a46e, {what:'the plank'}); K.box(0, .02, 2.42, .6, .1, .14, P.woodD, {what:'plank bracket'}); } }); },
+  // 320 The Great Distraction Machine: every paint the pirates had left, patchwork; the wheel, the sea-horse, the bell and the BOO ghost on the
+  // walls, each lit by its own lamp in the machine's order
+  320(K){ const P = K.P, o = K.r.out; funGhostRoom(K, {walls:[P.red, P.gold, P.navy, P.cream, P.teal, P.purple], h:3, 
+    things:[['wheel', 0x8a5a2a, 0xffe27a, o[0]], ['horse', 0x3ab0a0, 0x9afff0, o[1]], ['bell', 0xa8842a, 0xffe27a, o[2]], ['ghost', 0xd8d8e0, 0xffffff, o[3]]], word:'MACHINE', wordCols:[P.navy, P.gold]}); },   // (PLACEHOLDER, funlook.320.word)
+};
+// the door view's tilt, where a little less looking-down brings the ride's set into the picture (every part, tag, the child's shape and the goal board stay on screen: test-guard-room-read, test-funfair-dressing)
+const FUN_PITCH = {302:-.08, 303:-.08, 304:-.08, 305:-.16, 307:-.08, 308:-.08, 310:-.08, 311:-.08, 312:-.08};   // (301 and 306 keep theirs: at a flatter tilt the child's green shape slid under the bar, test-room301 / test-room306)
+function funDress(g){
+  const D = A.funDress = {rides:{}, live:[], bulbs:[[], []], bA:null, bB:null, sight:{}};
+  ROOMS.forEach(r => { const f = FUN_DRESS[r.id]; if (f){ if (FUN_PITCH[r.id] !== undefined) r.facePitch = FUN_PITCH[r.id]; f(funDressKit(g, r, D)); } });
+  [0, 1].forEach(k => { if (!D.bulbs[k].length) return; const m = new THREE.Mesh(funBoxGeo(D.bulbs[k]), M.funGlow); m.raycast = () => {}; m.userData.live = true; m.userData.what = 'ride dressing lit bulbs'; g.add(m); D[k ? 'bB' : 'bA'] = m; });
+}
+// the bulbs' chase (the two glow meshes turn about: still ONE draw call) and each ride's lit prop (its lamp's own state, only in the ride you are in)
+function funDressFrame(){
+  const D = A.funDress; if (!D) return; const t = A.clock || 0, cur = A.rt && A.rt.room, ph = reduceMotion ? 0 : Math.floor(t/600) & 1;
+  if (D.bA) D.bA.visible = !ph || !D.bB; if (D.bB) D.bB.visible = !!ph;
+  for (let k = 0; k < D.live.length; k++){ const L = D.live[k]; let on = false; if (cur === L.r){ if (L.always) on = true; else { const c = at(L.x, L.y); on = !!(c && c.lit) !== !!L.not; } }
+    if (on && L.blink) on = (Math.floor(t/L.blink) & 1) === 0; L.m.visible = on; if (on && L.bob) L.m.position.y = Math.sin(t*.004 + k)*L.bob; }
+}
+// the guard's own look at one ride (test-funfair-dressing.js), not the kit's: REAL rays (every world mesh, the merged pier too) from the door
+// view's eye to every part and the child's shape, and from the door and the build to the goal board; and every walkable square still walkable
+function funDressCheck(id){
+  const D = A.funDress, r = ROOMS.find(q => q.id === id), st = D && D.rides[id]; if (!r || !st) return null;
+  const b = r.box, I = (x, y) => y*NX + x, eyes = signEyes(r).map(([x, y]) => [x - NX/2 + .5, floorAt(x, y) + EYE, y - NY/2 + .5]), cells = [], seen = new Set(), pts = [];
+  for (let x = b.x0; x <= b.x1; x++) for (let y = b.y0; y <= b.y1; y++) if (at(x, y)) cells.push([x, y]); (r.extra || []).forEach(i => { if (at(i % NX, (i / NX) | 0)) cells.push([i % NX, (i / NX) | 0]); }); (r.sol || []).forEach(q => cells.push([q.x, q.y]));
+  cells.forEach(([x, y]) => { if (seen.has(I(x, y))) return; seen.add(I(x, y)); const cx = x - NX/2 + .5, cz = y - NY/2 + .5, f = floorAt(x, y); [[0, .2, 0], [.25, .45, .2], [-.25, .7, -.2], [.2, .95, -.25], [-.2, 1.2, .25], [0, 1.4, 0], [0, 1.7, 0]].forEach(([dx, dy, dz]) => pts.push([cx + dx, f + dy, cz + dz])); });
+  scene.updateMatrixWorld(true); const list = sightMeshes(), mine = h => h && /^ride dressing/.test(h.what), blocked = [];
+  sightRays(eyes[0], pts, {}, list).forEach((h, k) => { if (mine(h)) blocked.push({to:'part', at:pts[k].map(v => +v.toFixed(1)), by:h.what}); });
+  let signPts = 0; (r.signLooks || []).forEach(L => { const m = L.m, wp = m.getWorldPosition(new THREE.Vector3()), nx = Math.sin(m.rotation.y), nz = Math.cos(m.rotation.y), sp = [];
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) sp.push([wp.x + nx*.04 + nz*L.w*.24*i, wp.y + L.h*.24*j, wp.z + nz*.04 - nx*L.w*.24*i]); signPts += sp.length*eyes.length;
+    eyes.forEach(e => sightRays(e, sp, {}, list).forEach((h, k) => { if (mine(h)) blocked.push({to:'goal board', at:sp[k].map(v => +v.toFixed(1)), by:h.what}); })); });
+  // walking: every square you could walk on is still open all over (nothing of the dressing made solid on it), and the dressing's solid footprints are all on edge squares
+  let walk = 0, shut = []; const sq = (x, y) => { if (!passableCell(x, y) || S.walls[I(x, y)]) return; walk++; const f = floorAt(x, y); for (const ax of [.08, .5, .92]) for (const az of [.08, .5, .92]) if (topAt(x - NX/2 + ax, y - NY/2 + az) > f + .3){ shut.push([x, y]); return; } };
+  for (let x = b.x0 - 1; x <= b.x1 + 1; x++) for (let y = b.y0 - 1; y <= b.y1 + 1; y++) sq(x, y); (r.extra || []).forEach(i => sq(i % NX, (i / NX) | 0));
+  const lip = (A.funLipBoxes || []).filter(q => q.dress === id), offEdge = lip.filter(q => { for (const px of [q[0] + .02, q[1] - .02]) for (const pz of [q[2] + .02, q[3] - .02]){ const [x, y] = cellAtWorld(px, pz); if (!S.funLip[I(x, y)]) return true; } return false; }).length;
+  // the deck's paint (FUN_FLOOR): how many of the ride's floor squares are painted, and the colour under the child's shape (and a square round it)
+  // against the shape's mint, beside the same on bare plank
+  const PL = [.60, .45, .27], REF = {shape:[.45, .95, .65], dust:[.19, .02, 0], outline:[1, .82, .1]}, dist = (c, q) => Math.hypot(c[0] - q[0], c[1] - q[1], c[2] - q[2]);
+  const fl = {total:0, painted:0, bare:0, plank:{}, under:{}, hues:{}}; for (const k in REF){ fl.plank[k] = +dist(PL, REF[k]).toFixed(3); fl.under[k] = 9; }
+  const fsq = (x, y) => { if (S.walls[I(x, y)]) return; fl.total++; const t = funFloorTint(x, y), c = t ? [t[0]*PL[0], t[1]*PL[1], t[2]*PL[2]] : PL, on = (r.sol || []).some(q => Math.abs(q.x - x) <= 1 && Math.abs(q.y - y) <= 1) || !!at(x, y);
+    if (t) fl.painted++; else if (!on) fl.bare++; if (on){ for (const k in REF) fl.under[k] = Math.min(fl.under[k], +dist(c, REF[k]).toFixed(3)); } else if (t) fl.hues[Math.round(new THREE.Color(c[0], c[1], c[2]).getHSL({}).h*12) % 12] = 1; };
+  for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++) fsq(x, y); (r.extra || []).forEach(i => fsq(i % NX, (i / NX) | 0));
+  return {id, floor:fl, pieces:st.n, solid:st.solid, flat:st.flat, high:st.high, bulbs:st.bulbs, lit:st.lit, skipped:st.skip, words:st.words.slice(), rej:st.rej.slice(), flatCols:Object.keys(st.flatCols).map(Number), rays:pts.length + signPts, blocked, walk, shut, solidBoxes:lip.length, offEdge};
+}
+// ==== THE RIDES' DRESSING (end) ====
 // after the boards are up (the suite's plaque hangs on the wheel): each part of the castle becomes one draw call
 function funCastleMerge(){ if (A.broomSign){ palettize(A.broomSign); mergeStatic(A.broomSign); A.broomSign.userData.live = true; } (A.castleBroom ? A.castleBroom.children : []).forEach(q => { palettize(q); mergeStatic(q); });
   [A.castleSpin, A.castleFlag, A.castleStand].forEach(q => { if (!q) return; const live = q.userData.live; q.userData.live = false; palettize(q); mergeStatic(q); q.userData.live = live; });
@@ -8269,7 +8981,7 @@ function buildFunDecor(){
   if (A.captain.userData.parrot) A.captain.userData.parrot.userData.live = true; mergeStatic(A.captain);
   // Dr Zest, stowed away to study humans "in their natural habitat: a pier"
   A.zest = makeApe('orangutan', {glasses:true, coat:true, clipboard:true}); A.zest.position.copy(cellPos(...PIER.zest)); mergeStatic(A.zest); decorRoot.add(A.zest); A.hosts['Dr Zest'] = A.zest;
-  ghostDecor(g); funSigns(g); funBoards(g); funEdges(g); funPlaces(g); bigTopDecor(g); funPierJunk(g);
+  ghostDecor(g); funSigns(g); funBoards(g); funEdges(g); funPlaces(g); bigTopDecor(g); funPierJunk(g); funDress(g);
   signSightPass();   // (the goal boards, checked with the real sightlines now that everything's built)
   mergeStatic(g); funCastleMerge();   // the pier, the rides, the ships, the hall, the signs: a handful of draw calls (iPad)
   ROOMS.forEach(r => { if (A.solved.has(r.id) && !A.crystals.has(r.id)) spawnCrystal(r); });
@@ -8644,7 +9356,7 @@ const CAPTAIN_AFTER = ['Hooray! Me heartie— my HEART says well done. Just my h
 const funBeat = id => { if (A.funBeats.has(id)) return false; A.funBeats.add(id); advSaveSoon(); return true; };
 function funFrame(dt){
   if (A.act !== FUN_ACT || !A.on) return;
-  funLightsFrame();
+  funLightsFrame(); funDressFrame();
   const now = A.clock || 0;
   if (A.funSky){ A.funSky.position.set(camera.position.x, 0, camera.position.z); if (space.stars) space.stars.position.set(camera.position.x, 0, camera.position.z); }   // the sky goes where you go
   // the arrival
@@ -12605,7 +13317,8 @@ function pierDeckCell(x, y){
   const inRide = ROOMS.some(r => r.box && x >= r.box.x0 && x <= r.box.x1 && y >= r.box.y0 && y <= r.box.y1), h = whash(x, y, 131), e = S.elev ? S.elev[y*NX + x] : 1;
   const tile = inRide ? (h < .25 ? 1 : 0) : h < .035 && e === 1 ? 2 : h < .13 ? 3 : h < .28 ? 1 : 0, flip = whash(x, y, 133) < .5;
   const ph = whash(Math.floor(x/3), Math.floor(y/3), 137), v = whash(x, y, 139), t = .9 + .1*v;
-  const col = inRide ? [.95 + .05*v, .95 + .05*v, .95 + .05*v] : ph < .07 ? [1, .86, .76] : ph < .14 ? [.86, .88, .88] : [t, t*.985, t*.97];
+  const paint = inRide && A.act === FUN_ACT ? funFloorTint(x, y) : null;   // (the rides' own painted decks: FUN_FLOOR)
+  const col = paint ? paint : inRide ? [.95 + .05*v, .95 + .05*v, .95 + .05*v] : ph < .07 ? [1, .86, .76] : ph < .14 ? [.86, .88, .88] : [t, t*.985, t*.97];
   return {tile, flip, col, inRide};
 }
 function pierDeckVary(){
@@ -18921,11 +19634,11 @@ const WP_NAND = {dark:'Both torches ON. Their wires are RED, INTO the light. Lig
   one:(on, off) => `${on} put out ITS torch. ${off}'s torch is still ON: its wire is RED. Light ON!`,   // (PLACEHOLDER, room225.point.one)
   both:'BOTH keys: BOTH torches OUT. Both wires DARK. Light OFF!'};   // (PLACEHOLDER, room225.point.both)
 const WP_SAY = {225:WP_NAND};
-function wirePointLine(r){ if (r.wpLine) return r.wpLine(r); if (r.wpSay) return r.wpSay; if (r.wpTalk) return (typeof r.wpTalk === 'function' ? r.wpTalk(r) : r.wpTalk)[0];   // (rides 306-307: the why, at his piece)
+function wirePointLine(r){ if (r._wpAlt) return choiceSay(r, r._wpAlt)[0]; if (r.wpLine) return r.wpLine(r); if (r.wpSay) return r.wpSay; if (r.wpTalk) return (typeof r.wpTalk === 'function' ? r.wpTalk(r) : r.wpTalk)[0];   // (rides 306-307: the why, at his piece)
   const nm = inputNames(r), on = r.inputs.map(([x, y]) => { const c = at(x, y); return !!(c && c.on); }), n = on.filter(Boolean).length, W = WP_SAY[r.id];
   if (W) return !n ? W.dark : n === 1 && nm ? W.one(nm[on.indexOf(true)].short, nm[on.indexOf(false)].short) : W.both;
   return !n ? WP_DARK : n === 1 && nm ? WP_ONE(nm[on.indexOf(true)].short) : WP_BOTH; }
-const wpDust = r => (r.wpFixed || []).map(([x, y]) => ({x, y})).concat(r.wpWire ? r.wpWire.map(i => r.sol[i]) : r.sol.filter(q => q.t === 'dust'));   // (r.wpFixed, rides 306-307: the built wire, then HIS piece last: he points at it)
+const wpDust = r => r._wpAlt ? (r._wpAlt.wpFixed || []).map(([x, y]) => ({x, y})).concat([r._wpAlt]) : (r.wpFixed || []).map(([x, y]) => ({x, y})).concat(r.wpWire ? r.wpWire.map(i => r.sol[i]) : r.sol.filter(q => q.t === 'dust'));   // (r.wpFixed, rides 306-307: the built wire, then HIS piece last: he points at it)
 // (r.stageSay, room 225: his first stage built (the first `after` pieces of r.sol, the two key inverters), Barold says it once, as a
 // bubble: nothing waits for it)
 function stageSayFrame(){ const r = A.on && A.rt && A.rt.room; if (!r || A.solved.has(r.id)) return;
@@ -18933,6 +19646,22 @@ function stageSayFrame(){ const r = A.on && A.rt && A.rt.room; if (!r || A.solve
   if (!r.stageSay || A.rt.stageSaid) return;
   if (!r.sol.slice(0, r.stageSay.after).every(q => { const c = at(q.x, q.y); return c && c.t === q.t; })) return;
   A.rt.stageSaid = true; monkeySay(r.stageSay.say, 6000); feed('stageSay', r.stageSay.say); }
+// ---- r.choice (Learning R3, 14 Dec, docs/learning-reviews.md 'Learning R3'): a gate from MEMORY, as a choice. The built-but-one-piece
+// rooms never ask which piece makes the gate. A choice room is built and FIXED but its deciding square, and that square has two (or more)
+// see-through green shapes up at once, each making a DIFFERENT gate: r.sol[0] is the shape that makes the gate the room needs, r.choice =
+// [{x, y, gate, say, hint, wpFixed}] the others (pieces of the same kind as r.sol[0], so the piece in his hand tells him nothing). Either
+// shape takes his piece (place, oneSpotClick). The chart runs on whichever is in: the right gate ticks as ever; the other gate's mix shows
+// a cross, the host walks to his piece, NAMES the gate he made and says why the room needs the other one (say, in the talk box), and the
+// piece comes back to his hand with every shape up again. Nothing is refused. The Hint names the gate that is in (hint), never the square.
+// Guard: test-choice.js.
+const choiceSay = (r, o) => [].concat(typeof o.say === 'function' ? o.say(r) : o.say);
+function choiceIn(r){ if (!r || !r.choice || !r.sol || !r.sol[0]) return null; return r.choice.find(o => { const c = at(o.x, o.y); return !!c && c.t === r.sol[0].t && !c.locked; }) || null; }
+function choiceAt(r, x, y){ if (!r || !r.choice || at(r.sol[0].x, r.sol[0].y) || choiceIn(r)) return null; const o = r.choice.find(q => q.x === x && q.y === y); return o ? Object.assign({}, o, {t:r.sol[0].t}) : null; }
+function choiceLift(r, o, quiet){ const c = at(o.x, o.y); if (c && c.t === r.sol[0].t && !c.locked){ if (!quiet && A.on && ICONS[c.t] && inFP()){ const v = cellPos(o.x, o.y); v.y = floorAt(o.x, o.y) + .2; pickupFly({g:{position:v}, t:c.t}); } setCell(o.x, o.y, null); if (!quiet) sfx.brk(c.t); syncVisuals(); saveBuildSoon(); } }
+function choiceBack(r, o){ r._wpAlt = null; const rt = A.rt && A.rt.room === r ? A.rt : null; if (rt){ rt.choiceGo = null; rt.bad = {}; rt.choiceTries = (rt.choiceTries || 0) + 1; rt.bfSaid = A.clock || 0; }
+  choiceLift(r, o, false); if (A.on && rt && !A.solved.has(r.id)){ handOff(r.sol[0].t); renderCard(); } feed('choiceBack', o.gate); }
+function choiceWrong(r, rt, o, idx){ if (rt.choiceGo) return; rt.choiceGo = o; rt.bad = rt.bad || {}; rt.bad[idx] = true; sfx.nope(); plogEvent('wrong'); renderCard(); feed('choice', o.gate);
+  r._wpAlt = o; wirePointGo(r, null); if (A.wpW) A.wpW.alt = o; else choiceBack(r, o); }
 function wirePointSpot(r){ const [px, py] = cellAtWorld(P.x, P.z), own = new Set(r.sol.map(q => q.x + ',' + q.y)), cand = [];
   wpDust(r).forEach(q => DIRS.forEach(([dx, dy]) => { const x = q.x + dx, y = q.y + dy; if (own.has(x + ',' + y) || (x === px && y === py) || !passableCell(x, y) || at(x, y) || roomOf(x, y) !== r || isPit(x, y)) return; cand.push([x, y]); }));
   const front = ([x, y]) => wpDust(r).some(q => Math.abs(q.x - x) + Math.abs(q.y - y) === 1 && ((x - q.x)*(px - q.x) + (y - q.y)*(py - q.y)) > .7*Math.hypot(px - q.x, py - q.y)) ? 4 : 0;   // (never between him and his wire)
@@ -18944,7 +19673,7 @@ function wirePulse(W, on){
     W.grp = W.r.wpGroups(W.r).map(l => l.map(q => mk(q, 0xffe14a))); }   // (room 9: the GATE's branch, then the GOLD PENGUIN's, pulse in turn as he names each: learning review 'Room 9 C' R1)
   if (!on && W.grp){ W.grp.flat().forEach(m => { decorRoot.remove(m); m.geometry.dispose(); m.material.dispose(); }); W.grp = null; }
   if (!on && W.marks){ W.marks.forEach(m => { decorRoot.remove(m); m.geometry.dispose(); m.material.dispose(); }); W.marks = null; } }
-function wirePointEnd(fire){ const W = A.wpW; if (!W) return; A.wpW = null; wirePulse(W, false); if (A.rt) A.rt.wpAt = null; if (fire && W.done) W.done(); }
+function wirePointEnd(fire){ const W = A.wpW; if (!W) return; A.wpW = null; wirePulse(W, false); if (A.rt) A.rt.wpAt = null; if (W.alt){ choiceBack(W.r, W.alt); return; }   /* (r.choice: the other gate's piece comes back to his hand when the host has said its line, or he has walked off) */ if (fire && W.done) W.done(); }
 function wirePointGo(r, done){ wirePointEnd(true); const spot = wirePointSpot(r); A.rt.wpAt = spot; if (!(DLG.on && !dlgSoft())) monkeySay(null); A.wpW = {r, st:'walk', t:spot ? 0 : 1e9, spot, done}; }
 function wirePointFrame(dt){
   const W = A.wpW; if (!W) return; const r = W.r;
@@ -18952,7 +19681,7 @@ function wirePointFrame(dt){
   W.t += dt; const m = A.monkey, ds = wpDust(r), mid = ds[ds.length - 1], wc = cellPos(mid.x, mid.y);
   if (W.marks){ const k = .5 + .5*Math.sin(performance.now()/170); W.marks.forEach(q => { q.material.opacity = .3 + .7*k; const s = 1 + (reduceMotion ? 0 : .12*k); q.scale.set(s, s, 1); }); }
   if (W.st === 'walk'){ const there = m && W.spot && (c => c[0] === W.spot[0] && c[1] === W.spot[1])(cellAtWorld(m.position.x, m.position.z));
-    if (there || W.t > 3500 || !m){ W.st = 'say'; W.t = 0; wirePulse(W, true); W.line = wirePointLine(r); if (r.wpTalk){ const tl = typeof r.wpTalk === 'function' ? r.wpTalk(r) : r.wpTalk; W.line = tl[0]; W.talkOpen = true; const l = tl.map(t => [GUIDE, t]); l.soft = true; dlgStart(l, () => { W.talkOpen = false; }); }   /* (r.wpTalk, rides 306-307 round 2: act3r306a-beeline1 / -wobbly5 never read the bubble (the pass came under it): the why in the talk box, the first thing he reads; the pulse and the pass wait for it) */ else if (r.wpDone && W.talk){ const l = [[GUIDE, W.line]]; l.soft = true; dlgStart(l, () => r.wpDone(r)); } else monkeySay(W.line, 5000);   /* (room 9's ON line in the talk box at the bottom, the first thing in it: r9D-beeline1 never saw it as a bubble over Barold while he watched the gate; the store waits for the box) */ feed('wirePoint', W.line); W.sparkT = 0; } return; }
+    if (there || W.t > 3500 || !m){ W.st = 'say'; W.t = 0; wirePulse(W, true); W.line = wirePointLine(r); if (r.wpTalk || W.alt){ const tl = W.alt ? choiceSay(r, W.alt) : typeof r.wpTalk === 'function' ? r.wpTalk(r) : r.wpTalk; W.line = tl[0]; W.talkOpen = true; const l = tl.map(t => [GUIDE, t]); l.soft = true; dlgStart(l, () => { W.talkOpen = false; }); }   /* (r.wpTalk, rides 306-307 round 2: act3r306a-beeline1 / -wobbly5 never read the bubble (the pass came under it): the why in the talk box, the first thing he reads; the pulse and the pass wait for it) */ else if (r.wpDone && W.talk){ const l = [[GUIDE, W.line]]; l.soft = true; dlgStart(l, () => r.wpDone(r)); } else monkeySay(W.line, 5000);   /* (room 9's ON line in the talk box at the bottom, the first thing in it: r9D-beeline1 never saw it as a bubble over Barold while he watched the gate; the store waits for the box) */ feed('wirePoint', W.line); W.sparkT = 0; } return; }
   if (m && m.userData.arms){ m.rotation.y = Math.atan2(wc.x - m.position.x, wc.z - m.position.z); m.userData.arms[1].rotation.x = -2.3; }   // (he points at the wire)
   if ((W.sparkT = (W.sparkT || 0) - dt) <= 0){ W.sparkT = 1500; ds.forEach(q => { const c = at(q.x, q.y), red = !!(c && (c.t === 'dust' ? c.pw > 0 : c.t === 'torch' ? c.lit : c.t === 'repeater' ? c.out : false)), p = cellPos(q.x, q.y); p.y = floorAt(q.x, q.y) + .35; burst(p, red ? 0xff3a1f : 0x2a1e14, reduceMotion ? 2 : 6); }); }   // (sparks the wire's own colour)
   if (W.grp){ const k = .5 + .5*Math.sin(performance.now()/170); W.grp.forEach((g, i) => { const on = W.t > 1500 + i*1800 && W.t < 1500 + (i + 1)*1800 + (i === W.grp.length - 1 ? 1200 : 0); g.forEach(q => { q.visible = on; q.material.opacity = .3 + .7*k; }); }); }   // (the gate's branch from 1.5 s, the penguin's from 3.3 s)
@@ -19015,9 +19744,10 @@ function keepGhostFrame(r){
     // ghosts follow the answer's own order, one key's block, torch and wire at a time, so the next shape is beside the last and each
     // key's torch goes dark under its own lever before the next key is begun)
     const nx = r.ghostSol && (r.oneGuide ? miss[0] : miss.find(g => !at(g.x, g.y)));   // (oneGuide: a piece on its square but wrong, a torch on the floor, keeps its ghost: r222D-wobbly3 s0044-s0067 "no green shapes left")
-    if (nx) want = nx.t === 'dust' ? ghostLine([nx], miss.filter(g => !at(g.x, g.y))) : [nx]; else if (r.ghostSol) want = []; else
+    if (nx) want = nx.t === 'dust' && !r.ghostOne ? ghostLine([nx], miss.filter(g => !at(g.x, g.y))) : [nx]; else if (r.ghostSol) want = []; else   // (r.ghostOne, room 29: ONE dust shape at a time, in the answer's order, the split square last)
     if (blk.length) want = [blk[0]]; else { const d = miss.find(g => g.t === 'dust' && !at(g.x, g.y)); if (d) want = ghostLine([d], miss.filter(g => !at(g.x, g.y))); }
     want = want.filter(w => !L.ghosts.some(g => g.first && g.x === w.x && g.y === w.y)); }   // (never two ghosts on one square: 202's first-dust ghost)
+  if (on && r.choice){ if (choiceIn(r)) want = []; else if (want.length) want = want.concat(r.choice.filter(o => !at(o.x, o.y)).map(o => ({t:r.sol[0].t, x:o.x, y:o.y}))); }   // (r.choice: every shape of the choice is up at once, none while the other gate's piece is in)
   const key = want.map(g => g.t + g.x + ',' + g.y).join('|'); if (key === (L.keepKey || '') && had.length === want.length && had.every(g => g.mesh && g.mesh.parent)) return; const prevKey = L.keepKey; L.keepKey = key;
   // (r.handNext, room 225, r225a-beeline1 s0008-s0016: his pieces change kind at every step (dust, block, torch), and his hand still held the
   // last piece: dust clicked into the block's green shape, a torch on the wrong side. When the next green shape is a DIFFERENT piece from
@@ -19026,7 +19756,7 @@ function keepGhostFrame(r){
   // Look! arrow points at it, as for a Hint's ghost (ghostLookFrame); the view is never turned)
   if (r && r.handNext && prevKey && want.length && key !== prevKey){ const k = ITEMS.findIndex(i => i.id === want[0].t); if (k >= 0 && sel !== k && visibleSlots().includes(k)) handOff(want[0].t); A.ghostLook = {r, cell:[want[0].x, want[0].y]}; }
   had.forEach(g => { if (g.mesh && g.mesh.parent) g.mesh.parent.remove(g.mesh); }); L.ghosts = L.ghosts.filter(g => !g.keep);
-  want.forEach(w => { const gh = Object.assign({key:true, keep:true, born:performance.now()}, w), m = buildMesh(Object.assign({lit:w.t === 'torch', delay:1, dir:w.dir || 0, attach:w.attach ?? -1, pw:15}, gh), 'hint'); m.position.copy(cellPos(gh.x, gh.y)); if (r && r.slotName && w.t === 'dust'){ const f = new THREE.Mesh(cbox(.86, .5, .86), GHOST_FILL || (GHOST_FILL = new THREE.MeshBasicMaterial({color:0x3cff9a, transparent:true, opacity:.38, depthWrite:false}))); f.position.y = .25; f.raycast = () => {}; m.add(f); }   /* (ride 301 round 2: a3r301a-impatient4 s0012-s0026, act3r310A-beeline1 s0016-s0022: the dust's green shape read as 'a thin green line seen only looking steeply down': a see-through green block on its square) */ ghostRoot.add(m); gh.mesh = m; L.ghosts.push(gh); });
+  want.forEach(w => { const gh = Object.assign({key:true, keep:true, born:performance.now()}, w), m = buildMesh(Object.assign({lit:w.t === 'torch', delay:1, dir:w.dir || 0, attach:w.attach ?? -1, pw:15}, gh), 'hint'); m.position.copy(cellPos(gh.x, gh.y)); if (r && (r.slotName || r.ghostBlock) && w.t === 'dust'){ const f = new THREE.Mesh(cbox(.86, .5, .86), GHOST_FILL || (GHOST_FILL = new THREE.MeshBasicMaterial({color:0x3cff9a, transparent:true, opacity:.38, depthWrite:false}))); f.position.y = .25; f.raycast = () => {}; m.add(f); }   /* (ride 301 round 2: a3r301a-impatient4 s0012-s0026, act3r310A-beeline1 s0016-s0022: the dust's green shape read as 'a thin green line seen only looking steeply down': a see-through green block on its square) */ ghostRoot.add(m); gh.mesh = m; L.ghosts.push(gh); });
   if (want.length || had.length) syncGhosts(); }
 function deskFrame(r, dt){
   const D = r && r.desk, rt = A.rt; if (!D || !rt || rt.room !== r || deskDone(r) || !S.stable) return;
@@ -20442,7 +21172,7 @@ const LEGS_STALE_SAY = 'Flip the CLAMPS for every row again. New wires need a ne
 function legsReach(r){ if (!r.legsSay || !r.sol) return !!buildSig(r);
   const sq = [...r.sol.map(q => [q.x, q.y]), ...r.out.flatMap(([x, y]) => DIRS.map(([dx, dy]) => [x + dx, y + dy]))];
   return sq.some(([x, y]) => { const c = inb(x, y) && at(x, y); return !!(c && !c.locked); }); }
-function buildSig(r){ const b = r.box; let sig = ''; for (let x=b.x0+1;x<b.x1;x++) for (let y=b.y0+1;y<b.y1;y++){ const c = at(x,y); if (c && !c.locked && !(r.inputs || []).some(([ix, iy]) => ix === x && iy === y)) sig += x + ',' + y + c.t + (c.dir || 0) + '/' + (c.attach ?? -1) + '/' + (c.delay || 1) + (['lever','button','plate'].includes(c.t) && (c.on || c.timer > 0) ? '+' : '') + ';'; } return sig; }
+function buildSig(r){ const b = r.box; let sig = ''; for (let x=b.x0;x<=b.x1;x++) for (let y=b.y0;y<=b.y1;y++){ const c = at(x,y);   /* (the box's edge rows too: a wing dug to the edge, ride 317's, holds his piece, and its change must count as a change of the build) */ if (c && !c.locked && !(r.inputs || []).some(([ix, iy]) => ix === x && iy === y)) sig += x + ',' + y + c.t + (c.dir || 0) + '/' + (c.attach ?? -1) + '/' + (c.delay || 1) + (['lever','button','plate'].includes(c.t) && (c.on || c.timer > 0) ? '+' : '') + ';'; } return sig; }
 // a power source the room bans (only an old save, from before the ban, can still have one in it)
 function ownPowerIn(r){ const ban = roomBans(r); if (!ban.length) return null; const b = r.box; for (let x=b.x0+1;x<b.x1;x++) for (let y=b.y0+1;y<b.y1;y++){ const c = at(x,y); if (c && !c.locked && ban.includes(c.t)) return c; } return null; }
 const WANTS = {table:'the room\'s own levers have to do ALL the switching', delay:'the plate has to do it, with the wire slowed down', order:'the button has to do it, with one wire slower than the other', stopclock:'the room\'s own lever has to calm the ghost', latch:'the plate and the button have to do it, with the memory machine in between'};
@@ -20511,6 +21241,7 @@ function checkAdventure(){
       // lit, but not by the part this room is about (a plate nobody is standing on can't be what lit them)
       if (r.need && !usedNeed(r)){ if (!rt.needShown){ rt.needShown = true; plogEvent('cheat'); sfx.nope(); const it = ITEMS.find(i => i.id === r.need); baroldHelp(`They're all lit... but nobody's standing on a ${it.name}! This room is about the ${it.name}. Make IT switch them on.`, 9000); } return; }
       if (r.requireOff){ const lv = at(...r.requireOff); if (lv && lv.on){ if (!rt.cheatShown){ rt.cheatShown = true; plogEvent('cheat'); sfx.nope(); baroldHelp('Clever! But you added extra power. The trick here is the inverter. Can you raise the bridge WITHOUT adding power?', 10000); } return; } }
+      if (r.wpWhy){ if (!rt.wpGone){ rt.wpGone = true; wirePointGo(r, () => { if (A.rt && A.rt.room === r && !A.solved.has(r.id)) solveRoom(r); else rt.wpGone = false; }); } return; }   // (r.wpWhy, room 29: lit, Barold's why at HIS last dust in the talk box, then the pass)
       solveRoom(r);
     }
   } else if (r.check === 'pulse'){
@@ -20729,6 +21460,7 @@ function checkAdventure(){
     // (round 28, legs-run29h s0009-s0018: the clamps flipped with nothing of yours built ticked and crossed rows of a chart for a machine
     // that wasn't there. A mix tried with nothing built in the room is no test: no tick, no cross; the clamp's flip says why)
     if (r.inWorld && !legsReach(r)){ rt.tested.delete(key); return; }
+    if (r.choice){ const ci = choiceIn(r); if (ci){ rt.tested.delete(key); if (!S.simulating) choiceWrong(r, rt, ci, idx); return; } }   // (r.choice: the other gate's piece is in: the chart shows this mix wrong, the host names the gate, the piece comes back; never a tick)
     if (r.buildFirst && (!bfIn(r) || (r.builtTick && match && !machineBuilt(r, rt)))){ rt.tested.delete(key);   // (builtTick, docs/stuck-points.md 'Room 203': a2i-wobbly s0014-s0015, two ticks for a machine with no wire: the lamp was only dark. No tick until EVERY lever changes the light)
       if (!S.simulating && (A.clock || 0) - (rt.bfSaid ?? -1e9) > 6000){ rt.bfSaid = A.clock || 0; const gk = L && L.ghosts.find(q => q.keep && q.mesh && q.mesh.visible), it = gk && ITEMS.find(i => i.id === gk.t), his = gk && gk.t === 'torch' && S.grid.some(c => c && c.t === 'torch' && !c.locked && roomOf(c.x, c.y) === r && !(c.x === gk.x && c.y === gk.y) && !(r.fixed || []).concat(r.loose || []).some(f => f.x === c.x && f.y === c.y));   /* (a torch of HIS: way24f-beeline1 s0067, a dust ghost and the room's own loose dust read as "That Redstone Dust missed") */ const hung = bfIn(r), left = bfLeft(r); if (left.length && !hung){ showToast(CHART_WAITS_LEFT(left.length)); hintLook([left[0].x, left[0].y]); } else showToast(it ? (his ? CHART_WAITS_MISSED(it.name) : CHART_WAITS_GHOST(it.name)) : hung ? (r.oneGuide && oneGuideSay(r)) || CHART_WAITS_KEYS : CHART_WAITS); }   /* (way24g-wobbly3, 205: his torch hung, a dust gap left, and it said "Hang your torch on the block first!": with his torch up it says what is still wrong) */   // (way24, a2m-wobbly s0007: "Put a torch on the green shape" with his torch, a square off, in the picture: he read it as "you have no torch")   // (a ghost shows the piece: point at it, a2g-wobbly s0003)   // (a2e-wobbly: six flips and every row '?', nothing said why)
       return; }   // (buildFirst: no tick, no cross before a torch of his hangs on a block: a2c-beeline, the chart ticked with nothing built)   // (round 32: nothing of yours reaches the LEGS LAMP: no test either, legsReach)
@@ -23454,6 +24186,12 @@ function advHint(){ A.hintAskAt = A.clock || 0; if (L) L.hintPress = (L.hintPres
   if (!r){ showCard('Hint', A.room === 'hall' ? HEART.hint : 'The temple is north. Walk in through the golden pillars.'); return; }
   if (r && r.id === 2 && A.act === 1 && A.benchJob && !A.benchJob.done) return benchHint();
   if (r !== HEART && A.solved.has(r.id) && !A.benchDue) return A.act === APE_ACT ? apeWayHint() : hintDone(r);
+  if (r.ghostOne && A.rt && A.rt.room === r && !A.solved.has(r.id)){ const g0 = L && L.ghosts.find(g => g.keep);   // (r.ghostOne, room 29: the Hint points at the green shape that is up; it never plans a path of its own)
+    if (g0){ flashCell([g0.x, g0.y], 6000); hintLook([g0.x, g0.y]); showCard('Hint', r.hint); return; } if (r.hintBuilt){ const lv = (r.fixed || []).find(q => q.t === 'lever'); if (lv) hintLook([lv.x, lv.y]); showCard('Hint', r.hintBuilt); return; } }
+  if (r.choice && A.rt && A.rt.room === r && !A.solved.has(r.id)){ const ci = choiceIn(r), inNow = !!at(r.sol[0].x, r.sol[0].y);   // (r.choice: the Hint names the gate that is in, then what the room needs; only its third press shows the shape)
+    if (ci){ showCard('Hint', ci.hint); return; }
+    if (!inNow){ const n = A.rt.choiceHints = (A.rt.choiceHints || 0) + 1; if (n >= 3){ flashCell([r.sol[0].x, r.sol[0].y], 6000); hintLook([r.sol[0].x, r.sol[0].y]); } showCard('Hint', n >= 3 ? r.choiceHint3 || r.hint : n === 2 ? r.choiceHint2 || r.hint : r.hint); return; }
+    if (r.hintBuilt){ showCard('Hint', r.hintBuilt); return; } }
   if (r.nudge && A.rt && !A.rt.nudged){ A.rt.nudged = true; const pbk = r.playBeat && r.playBeat.block, [nx0, ny0] = cellAtWorld(P.x, P.z), near = r.nudgeNear && pbk && (Math.hypot(pbk[0] - nx0, pbk[1] - ny0) <= 7 || !!(A.pbKeep && A.pbKeep[r.id] && A.pbKeep[r.id].done));   /* (the machine tried: never "Walk to" it again, round 25) */   /* (7: where you stand as you come in, facing it. Quick pass legs-run26h, s0007: "Walk to the TEST MACHINE" while it stood there) */ showCard('Hint', (near ? r.nudgeNear : r.nudge) + '<br><small>Still stuck? ' + hintAgainWords() + ' for a bigger clue.</small>'); return; }   // the first press is a nudge, not the answer
   if (r.playBeat && r.ship && A.rt && !pbState(r, A.rt).done && pbHintTest(r)) return;   // (the test machine first: Hint 2 talked about the CLAMPS while the goal said "Try TEST levers 1 and 2", quick pass legs-run23h, s0022)
   if (r.desk && !deskDone(r)) return deskHint(r);   // (Greg's desk lamp first: forest fix round 5)
@@ -28554,6 +29292,7 @@ function uniPlace(r){
   const C = o => { const q = Object.assign({}, o, {x:X(o.x), y:Y(o.y)}); if ('attach' in o) q.attach = Dr(o.attach); if ('dir' in o) q.dir = Dr(o.dir); return q; };
   r.entry = L2.entry.slice(); r.exit = L2.exit.slice();
   r.fixed = (r.fixed || []).map(C); r.loose = (r.loose || []).map(C); r.sol = (r.sol || []).map(C); r.naive = (r.naive || []).map(C);
+  if (r.choice) r.choice = r.choice.map(o => Object.assign(C(o), o.wpFixed ? {wpFixed:o.wpFixed.map(P2)} : {}));   // (r.choice: the other green shapes of a choice room, choiceIn)
   r.out = (r.out || []).map(P2); r.bridge = []; r.quick = []; r.after = []; if (r.faceAt) r.faceAt = P2(r.faceAt);
   // a wall that divides the machine (the iron door's wall, the secret door's wall, the pen) reaches right across the big room
   const walls = (r.walls || []).map(P2), seen = new Set(walls.map(([x, y]) => x + ',' + y));
@@ -30213,7 +30952,12 @@ window.__game = {
       let mine = false; for (let o2 = first && first.object; o2; o2 = o2.parent) if (o2 === g0){ mine = true; break; }
       return {face:f, screen:[r.left + (q.x + 1)/2*r.width, r.top + (1 - q.y)/2*r.height], front:q.z < 1, seen:mine, dist:+L.toFixed(1), tag:(RECAP.tags || []).filter(t => t.cell[0] === x && t.cell[1] === y).map(t => ({text:t.text, lift:t.lift || 0, shown:!!t.shown}))}; },
     wall(x, y){ return wallAt(x, y); }, roomOf(x, y){ const q = roomOf(x, y); return q ? q.id : null; }, inPicture(x, y, h){ const p = cellPos(x, y); p.y = floorAt(x, y) + (h ?? .5); camera.updateMatrixWorld(); const q = p.clone().project(camera); return q.z < 1 && Math.abs(q.x) < .95 && Math.abs(q.y) < .95 && playerSees(p.x, p.y, p.z, .8, false, true); },   // (test-room306.js: in the picture, a ride's invisible edge walls not counted: 307's door view over its fence post)
-    wpState(){ const W = A.wpW; return W ? {room:W.r.id, st:W.st, at:W.spot, line:W.line || null} : null; },   // (test-room306.js: r.wpWhy's pointing)
+    wpState(){ const W = A.wpW; return W ? {room:W.r.id, st:W.st, at:W.spot, line:W.line || null, alt:W.alt ? W.alt.gate : null} : null; },
+    choice(id){ const r = ROOMS.find(q => q.id === id); if (!r || !r.choice) return null; const ci = choiceIn(r), rt = A.rt && A.rt.room === r ? A.rt : null; return {right:{t:r.sol[0].t, x:r.sol[0].x, y:r.sol[0].y}, others:r.choice.map(o => ({x:o.x, y:o.y, gate:o.gate, hint:o.hint, say:choiceSay(r, o)})), in:ci ? ci.gate : at(r.sol[0].x, r.sol[0].y) ? 'right' : null, tries:rt ? rt.choiceTries || 0 : 0, going:!!(rt && rt.choiceGo), bad:rt ? Object.keys(rt.bad || {}).length : 0, ticks:rt && rt.rows ? rt.rows.filter(Boolean).length : 0}; },   // (test-choice.js: a choice room's shapes and which gate is in)
+    choiceTables(id){ const r = ROOMS.find(q => q.id === id); if (!r || !r.choice) return null; const T0 = r.sol[0].t, all = [r.sol[0]].concat(r.choice);   // (test-choice.js: the lights each shape's piece gives for every mix of the levers, tried on a copy, and the gate it should be)
+      const cur = all.map(o => at(o.x, o.y)); all.forEach(o => setCell(o.x, o.y, null));
+      const res = all.map((o, k) => { setCell(o.x, o.y, makeCell(T0, o.x, o.y, {})); const got = roomTry(r, ins => ({got:r.out.map(([x, y]) => outLit(x, y)), want:[].concat((k ? o.fn : r.fn)(...ins)).map(Boolean), need:[].concat(r.fn(...ins)).map(Boolean)})); setCell(o.x, o.y, null); return {gate:k ? o.gate : 'right', rows:got}; });
+      all.forEach((o, k) => setCell(o.x, o.y, cur[k])); syncVisuals(); return res; },   // (test-room306.js: r.wpWhy's pointing)
     elevAt(x, y){ return floorAt(x, y); }, slideAt(x, y){ const v = S.slide[y*NX + x]; return S.ladder[y*NX + x] ? 'L' : v >= 0 ? 'v<>^'[[3,1,0,2].indexOf(v)] || v : ' '; },
     zoo(){ const z = ZOO_RT; return {emp:z.visit ? {ph:z.visit.ph, pos:[z.visit.m.position.x, z.visit.m.position.z], cell:cellAtWorld(z.visit.m.position.x, z.visit.m.position.z), path:z.visit.path.slice(), sq:z.visit.sq.slice(), lean:+(z.visit.m.children[0] ? z.visit.m.children[0].rotation.x : 0).toFixed(2)} : null, visited:!!z.visited, clock:A.clock || 0, own:A.rt && A.rt.room ? !!ownPowerIn(A.rt.room) : null, open:!!z.open, out:z.out || 0, said:[...(z.said || [])], sardines:TROOP.bananas.length, lead:!!(TROOP.list[0] && TROOP.list[0].userData.crown), kinds:[...new Set(TROOP.list.map(m => m.userData.kind))], plaques:TROOP.plaques.map(m => m.userData.word).concat(z.plaque && z.plaque.parent ? [z.plaque.userData.word] : []), pit:pitDecorInfo(), door:(() => { const d = Object.values(PIT.doors)[0]; if (!d) return null; const [x, y] = cellAtWorld(d.position.x, d.position.z); return {x, y, rot:+d.rotation.y.toFixed(2)}; })()}; },
     troop(){ return {n:TROOP.list.length, shown:TROOP.list.filter(m => m.parent).length, parked:Object.fromEntries(Object.entries(TROOP.parked).map(([k, pk]) => [k, pk.list.filter(m => m.parent).length])), ids:TROOP.list.map(m => m.id), counter:id => CNT[id] ? CNT[id].lit.slice() : null, tags:TROOP.labels.map(l => l.text).concat(TROOP.plaques.map(m => m.userData.word)), room:TROOP.room && TROOP.room.id, inPen:A.rt && A.rt.inPen, launches:A.rt && A.rt.launches, hand:A.rt && A.rt.handLaunches, danceUntil:TROOP.danceUntil || 0, kinds:TROOP.list.map(m => m.userData.kind)}; },
@@ -30557,6 +31301,7 @@ window.__game.qa = { plog(){ return PLOG; }, sess(){ return PSESS; }, report:plo
 window.__game.fun = {
   met(){ return !!A.funMet; }, introLen(){ return FUN_INTRO().length; }, viewSees(){ youMarkFrame(); camera.updateMatrixWorld(); const v = p => { const q = p.clone().project(camera); return Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1 && q.z < 1; }, c = objectiveCell(); return {fp:inFP(), you:v(new THREE.Vector3(P.x, P.y, P.z)), mark:!!(A.youMark && A.youMark.visible && A.youMark.parent), obj:c ? v(cellPos(...c)) : null}; },   /* (sweep 2 A6/C4: test-playtest2.js) */ pickupSpot(id){ const r = ROOMS.find(q => q.id === id); return r ? pickupSpot(r) : null; }, done(){ return !!A.funDone; }, cine(){ return !!A.funCine; }, beats(){ return [...(A.funBeats || [])]; }, back(){ return !!A.baroldBack; }, due(){ return (A.funDue || []).length; },
   captainCell(){ return A.captain ? cellAtWorld(A.captain.position.x, A.captain.position.z) : null; }, pier(){ return PIER; },
+  dressing(){ const D = A.funDress; return D ? {rides:D.rides, live:D.live.map(L => ({room:L.r.id, cell:[L.x, L.y], shown:L.m.visible})), bulbs:[D.bulbs[0].length, D.bulbs[1].length], shownMeshes:[D.bA, D.bB].concat(D.live.map(L => L.m)).filter(m => m && m.visible).length} : null; }, dressCheck(id){ return funDressCheck(id); }, dressLit(id){ const D = A.funDress, out = []; if (D) D.live.forEach(L => { if (L.r.id !== id) return; const c = at(L.x, L.y); if (!c) return; const was = c.lit, bl = L.blink; L.blink = 0; c.lit = L.not ? 0 : 1; funDressFrame(); const on = L.m.visible; c.lit = L.not ? 1 : 0; funDressFrame(); const off = L.m.visible; c.lit = was; L.blink = bl; funDressFrame(); out.push({here:!!(A.rt && A.rt.room === L.r), on, off}); }); return out; },
   ramshackle(){ const J = A.pierJunk; return {deck:A.pierDeckInfo || null, junk:J ? Object.assign({}, J, {deckTops:J.deckTops.slice()}) : null, grid:funGridHash(), maxTop:PIER_JUNK_TOP, badMats:(() => { let n = 0; decorRoot.traverse(o => { if ((o.isMesh || o.isSprite) && ![].concat(o.material).every(m => m && m.isMaterial)) n++; }); return n; })(), rides:ROOMS.map(r => r.box), ghost:GHOST,
     things:ROOMS.flatMap(r => r.fixed.filter(f => ['lever', 'button', 'plate', 'door'].includes(f.t)).map(f => cellPos(f.x, f.y))).concat((A.gtGate || []).map(([x, y]) => cellPos(x, y))).map(c => [c.x, c.z])}; }, ghost(){ return GHOST; }, station(){ return GT.station; },
   signs(){ return ROOMS.map(r => [r.id, !!r.signFit]); }, boards(){ return FUN_BOARDS.map(b => [b.k, !!b.fit]); },
