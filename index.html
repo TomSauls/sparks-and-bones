@@ -3433,6 +3433,7 @@ const visibleSlots = () => hbSort(ITEMS.map((_, i) => i).filter(i => !hotbar.chi
 function selectFirstVisible(){ const v = visibleSlots(); if (v.length) select(v[0]); else { sel = 0; const hd = $('#hand'); if (hd) hd.src = ICONS.pick; } }
 function cycle(d){ const v = visibleSlots(); if (!v.length) return; const k = v.indexOf(sel); select(v[(k + d + v.length) % v.length]); }
 // how each part works, in a sentence or two (Java rules, a 7-year-old's words). Tapping a hotbar picture shows it in a mini card; the bag shows the same words.
+const GRAD_BREAK_FIRST = 'Break Barold\'s block first: HOLD on it. Then put yours there!';   // (uni511.r2.breakfirst: room 511 round 2, the right piece clicked on Barold's plain block)
 const ITEM_HOW = {
   pick:'HOLD it on a block to break it. You get the block back, so you can use it again.',
   dust:'A wire. Power runs along it, a bit weaker on every dust: after 15 it has run out. The end of a wire points INTO the thing it powers.',
@@ -5249,6 +5250,10 @@ function actOnce(cx, cy, mode, how){
       // his click, twice; he thought it went where the middle of the screen was). With the crosshair (the mouse grabbed, a pad) it stays
       // as it was: the side nearest the spot, or the side facing you.
       { const ts = mode === 'use' && topTorchSide(h, item); if (ts){ if (inb(...ts) && !at(...ts) && !wallAt(...ts)) placeSay(item, ts[0], ts[1], c); else noRoomWhy(item, ts[0], ts[1], c); return; } }   // (round 26: the side the preview showed)
+      if (how === 'free' && h.normal.y > .5 && mode === 'use' && c.locked && gradRoomNow()){ sfx.nope(); showToast(GRAD_LOCK_SAY); return; }   // (the room's own block, either machine: "part of the room", not "click the floor")
+      if (how === 'free' && h.normal.y > .5 && mode === 'use' && c.gradWrong && gradRoomNow()){ sfx.nope(); showToast(GRAD_BREAK_FIRST); return; }   // (round 10, a5ad511-wobbly3 s0034-s0035, s0077: the right piece clicked on Barold's plain block was told "Nothing goes on top of a block. Click the floor": it must be BROKEN first, so the pickaxe's own line (PLACEHOLDER, uni511.r2.breakfirst: reuses ITEM_HOW.pick))
+      if (how === 'free' && h.normal.y > .5 && mode === 'use' && c.locked && gradRoomNow()){ sfx.nope(); showToast(GRAD_LOCK_SAY); return; }   // (the room's own block, either machine: "part of the room", not "click the floor")
+      if (how === 'free' && h.normal.y > .5 && mode === 'use' && c.gradWrong && gradRoomNow()){ sfx.nope(); showToast(GRAD_BREAK_FIRST); return; }   // (round 10, a5ad511-wobbly3 s0034-s0035, s0077: the right piece clicked on Barold's plain block was told "Nothing goes on top of a block. Click the floor": it must be BROKEN first, so the pickaxe's own line (PLACEHOLDER, uni511.r2.breakfirst: reuses ITEM_HOW.pick))
       if (how === 'free' && h.normal.y > .5 && mode === 'use'){ sfx.nope(); const v = lastTouch ? 'Tap' : 'Click'; const rr = A.on && A.rt && A.rt.room, side = item === 'torch' && rr && rr.torchSide && rr.out && rr.out.some(([ox, oy]) => Math.abs(ox - c.x) + Math.abs(oy - c.y) <= 3) ? rr.torchSide : '';   // (which side, in the room's own terms: Novice run 7, s0038)
         { const lg = legsRoom(), S0 = lg && lg.sol.find(q => q.t === 'stone'); if (lg && item === 'stone' && S0 && !at(S0.x, S0.y)){ flashCell([S0.x, S0.y], 4000); showToast(LEGS_TOP_STONE); return; } }   // (round 32, legs-run33h s0046-s0047: the LEGS LAMP's top, the block in hand: the BLUE square glows, not the lamp's sides)
         if (item !== 'torch') DIRS.forEach(([dx, dy]) => { const x = c.x + dx, y = c.y + dy; if (inb(x, y) && !at(x, y) && passableCell(x, y)) flashCell([x, y], 2600); });   // (the floor next to it, glowing: Novice run 12, s0154)
