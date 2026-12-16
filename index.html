@@ -6845,7 +6845,7 @@ const actRooms = n => n === UNI_ACT && typeof UNI_ROOMS !== 'undefined' ? UNI_RO
 const COLX = [2, 19, 36, 53], ROWY = [20, 36, 52, 68, 84, 100, 116];
 const roomBox = (c, r) => ({x0: COLX[c], x1: COLX[c] + 12, y0: ROWY[r], y1: ROWY[r] + 10});
 // the temple climbs: each zone sits at its own height (in blocks)
-const ROOM_ELEV = {1:3, 2:3, 3:4, 4:4, 5:5, 6:5, 7:6, 8:6, 9:10, 10:10, 11:10, 12:10, 13:3, 14:3, 15:3, 16:3, 17:3, 18:3, 19:3, 20:3, 21:6, 22:7, 23:8, 26:8, 27:8, 28:9, 24:9, 25:10};
+const ROOM_ELEV = {29:6, 1:3, 2:3, 3:4, 4:4, 5:5, 6:5, 7:6, 8:6, 9:10, 10:10, 11:10, 12:10, 13:3, 14:3, 15:3, 16:3, 17:3, 18:3, 19:3, 20:3, 21:6, 22:7, 23:8, 26:8, 27:8, 28:9, 24:9, 25:10};
 const HALL_ELEV = 15;   // the summit: the Skull's chamber and its machine decks, the highest floor in the temple (the grand staircase climbs to it from room 25)
 // each temple room's shape (shapeRoom; the places are docs/world-redesign-notes.md's World 1 table). h: wall height; grow: wings
 // dug into the stone (cells), alc: as alcoves; fk: floor (0 grass, 1 tiles, 2 planks, 3 ice, 4 dark stone); cutFk: the floor under
@@ -6880,9 +6880,9 @@ const ROOM_SHAPE = {
   24:{type:'ring', floor:{base:'brass'}, h:5},                                 // the Sabotaged Machine Room: the big machine in the middle
   25:{type:'cave', floor:{base:'crypt', runner:'tile'}, h:10, grow:{n:2, s:2}}                // the Great Cavern
 };
-const ZONE_OF = id => id <= 8 ? 'court' : id <= 12 ? 'tree' : id <= 20 ? 'crypt' : 'sky';
+const ZONE_OF = id => id <= 8 || id === 29 ? 'court' : id <= 12 ? 'tree' : id <= 20 ? 'crypt' : 'sky';
 // how you get from each room to the next: the Crystal Maze bit
-const JOURNEY = {1:'path', 2:'stairs', 3:'bridge', 4:'stairs', 5:'bridge', 6:'stairs', 7:'tunnel', 8:'ladder', 9:'bridge', 10:'bridge', 11:'bridge', 12:'slide',
+const JOURNEY = {29:'tunnel', 1:'path', 2:'stairs', 3:'bridge', 4:'stairs', 5:'bridge', 6:'stairs', 7:'tunnel', 8:'ladder', 9:'bridge', 10:'bridge', 11:'bridge', 12:'slide',
   13:'tunnel', 14:'tunnel', 15:'tunnel', 16:'tunnel', 17:'bridge', 18:'tunnel', 19:'tunnel', 20:'ladder', 21:'stairs', 22:'stairs', 23:'stairs', 26:'stairs', 27:'stairs', 28:'stairs', 24:'stairs', 25:'stairs'};
 const K = (t, x, y, o) => Object.assign({t, x, y}, o || {});
 const SOURCES = ['rblock', 'torch', 'lever', 'button', 'plate'];
@@ -6971,6 +6971,27 @@ const TEMPLE_ROOMS = [
     mc:'Pressure plates in Minecraft switch on when you (or a mob!) stand on them. Brilliant for automatic doors.',
     bonus:{text:'BONUS: can you light all three with 7 dust or fewer? Win your own Lamp!', kind:'dust', n:7, reward:'lamp'},
     unlock:['plate'], sol:[K('plate',5,6),D(5,5),D(5,4),D(5,3),D(4,4),D(3,4),D(3,3),D(6,4),D(7,4),D(7,3)] },
+  // (room 29 'Two Lamps', Learning R3, 14 Dec, docs/learning-reviews.md 'Learning R3': the SPLIT built ALONE, right after room 7 (the first
+  // room where a wire splits). One fixed lever, two fixed lamps far apart, six dust of his: one see-through green shape at a time
+  // (keepGhost, ghostSol, ghostOne, onGhost, ghostNear), the trunk from the lever, then each lamp's branch, and the square where they meet
+  // LAST: with the lever ON both lamps light at once as it goes down. Then Barold walks to that square and says the why in the talk box,
+  // and the pass waits for it (wpWhy, wpTalk). Placed in the gap of the 7 -> 8 tunnel (TEMPLE_LAYOUT[29]); guard: test-room29.js)
+  { id:29, ch:1, name:'Two Lamps', give:['dust'], check:'lit', out:[[0,1],[5,1]], faceAt:[3,2],   // (PLACEHOLDER, room29.name)
+    teaches:['SPLIT'], uses:['SOURCE+FLOW','INTO'], step:'alone', understand:['explain'], understandNote:'Barold walks to his last dust, the square where the wire splits, and says why both lamps lit; the pass waits for the line',   // the learning gate (test-concepts.js)
+    fixed:[K('lever',4,3,{tag:'LEVER'}),K('lamp',0,1),K('lamp',5,1)],
+    // (round b, r3a29-beeline1 NOT inside the gate, 92 / 4 Hints / WOULD QUIT: the next shape stood BEHIND the lever from the way in and his click
+    // met the lever; the Hint then drew a path of its own beside the shapes, and he built that. Now the lever stands BESIDE the trunk; a click
+    // whose line meets the shape puts his dust on it (oneSpotClick); the Hint points at the green shape that is up, never a path of its own)
+    keepGhost:true, ghostSol:true, ghostOne:true, onGhost:true, ghostNear:true, cornerQuiet:true, ghostBlock:true, wpPoint:true, wpWhy:true, wpWire:[5], wpFixed:[],   // (ghostBlock: each dust shape a see-through green BLOCK on its square, as the rides' (slotName): the flat square was not seen from the door)
+    wpGroups:r => [r.sol.slice(2, 4), r.sol.slice(4, 5)],   // (the branch to one lamp, then the other, pulse in turn as he names them)
+    wpTalk:['Power comes up from the LEVER to YOUR last dust. There the wire SPLITS!', 'The SAME power runs down BOTH branches at once: this lamp, and that lamp.'],   // (PLACEHOLDER, room29.point.1 / .2)
+    goal:'ONE lever. TWO lamps. Put dust on each see-through green square. Then flip the LEVER!',   // (PLACEHOLDER, room29.goal)
+    hello:'Two lamps, miles apart. ONE lever. The ancients were too lazy for two levers. So am I.',   // (PLACEHOLDER, room29.hello)
+    hint:'Put a Redstone Dust on the see-through green square. Another square shows each time. Then flip the LEVER.',   // (PLACEHOLDER, room29.hint)
+    win:'One lever, two lamps! Your last dust made the wire SPLIT: the SAME power runs down both branches at once.',   // (PLACEHOLDER, room29.win)
+    mc:'In Minecraft one lever can light a whole row of lamps: the dust branches to each one.',   // (PLACEHOLDER, room29.mc)
+    hintBuilt:'Every dust is in! Now flip the LEVER, and watch BOTH lamps.',   // (PLACEHOLDER, room29.hint.built)
+    sol:[D(3,3),D(3,2),D(1,1),D(2,1),D(4,1),D(3,1)] },
   { id:8, ch:1, name:'The Great Golden Toilet', toiletExit:true, tntAt:[5,0], check:'boom', out:[[5,0]],   // the TNT sits right up against the toilet, so it's clear what it's for
     teaches:['SOURCE+FLOW'], uses:['INTO'], step:'alone', understand:['none-yet'],   // the learning gate (test-concepts.js)
     fixed:[],
@@ -7322,6 +7343,9 @@ const TEMPLE_LAYOUT = {   // (made by tools/temple_layout.py: run it again after
   6:{box:{x0:58, x1:78, y0:98, y1:110}, org:[63, 101], mir:true},
   7:{box:{x0:29, x1:53, y0:100, y1:110}, org:[36, 101], mir:true},
   8:{box:{x0:8, x1:20, y0:96, y1:110}, org:[9, 97], mir:true},
+  // (room 29 'Two Lamps', Learning R3, 14 Dec: the SPLIT built alone. A small chamber in the gap the 7 -> 8 tunnel ran through: its way in is
+  // back to back with room 7's far door, its far door with room 8's way in; no other room moves. By hand, not by tools/temple_layout.py)
+  29:{box:{x0:21, x1:28, y0:96, y1:108}, org:[22, 98], mir:false, type:'WE', doors:[[10,7],[0,3]]},
   9:{box:{x0:4, x1:24, y0:80, y1:94}, org:[9, 83], mir:false},
   10:{box:{x0:30, x1:52, y0:82, y1:94}, org:[36, 83], mir:false},
   11:{box:{x0:57, x1:79, y0:80, y1:94}, org:[63, 83], mir:false},
@@ -12768,6 +12792,8 @@ function migrateFun(s){
   // the acts were renumbered (the Ape Planet is Act 2 now): a save from before that was at the funfair is in Act 3
   if (s.actV !== 2){ if (s.act === 2) s.act = FUN_ACT; if (s.cellsAct === 2) s.cellsAct = FUN_ACT; s.actV = 2; }
   // Act 3 was rebuilt as the seaside pier (rides 301-320): an old funfair save starts the pier fresh (its Gate Cards and everything else stay)
+  // (room 29 'Two Lamps' was put in between rooms 7 and 8 on 14 Dec: a save from before it that is already past it has it done, with its crystal)
+  { const ord = TEMPLE_ROOMS.map(r => r.id), k = ord.indexOf(29), sv = s.solved || []; if (k >= 0 && !sv.includes(29) && sv.some(id => ord.indexOf(id) > k || id > 29)){ sv.push(29); s.solved = sv; if ((s.crystals || []).some(id => ord.indexOf(id) > k || id > 29)) s.crystals.push(29); } }
   if (s.act3V !== 1){ if (s.act === FUN_ACT){ s.funMet = false; s.funDone = false; s.player = null; if (s.cellsAct === FUN_ACT){ s.cells = []; s.levers = {}; } } s.act3V = 1; }
   return s;
 }
@@ -17369,6 +17395,8 @@ function buildTempleArt(){
    ===================================================================== */
 // who: giant | small | work.  ceil: blocks from floor to ceiling (0 = open to the sky).  props: [kind, arg] (see DECOR_PROPS)
 const ROOM_DECOR = {
+  29:{who:'work', use:'the lamp store', ceil:5, sign:'ONE lever. TWO lamps. Make the wire SPLIT!',   // (PLACEHOLDER, room29.sign; room 29 'Two Lamps', between rooms 7 and 8)
+    props:[['pipes'], ['spools'], ['gauge']]},
   1:{who:'giant', use:'the giants\' boot room', ceil:8, sign:'Wake the sleepy lamp! Put your red block right next to it.',
     props:[['pegs'], ['picture', 'foot'], ['poster', 'WIPE YOUR FEET!'], ['boots'], ['keys']]},
   2:{who:'giant', use:'the giants\' fountain courtyard', ceil:0, sign:'ONE red block. Wake up all FOUR things!',
