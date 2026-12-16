@@ -4588,8 +4588,9 @@ function place(item, x, y, clicked){
   // and he never knew it was wrong. Round 3 is the act's 'alone' step: a part off its own square is the alone step's miss (againMissed's
   // words and way: back to his hand, and after two misses its square flashes)
   { const r = A.on && A.rt && A.rt.room, gp = r && r.check === 'grad' && r.grad && r.grad.lanesW && !A.solved.has(r.id) && (A.uniGrad || 0) >= 2 && GRAD_PARTS.find(q => q[1] === p.t);
-    if (gp && roomOf(x, y) === r){ const sq = uniGradLane(r)[gp[2]]; if (!(x === sq[0] && y === sq[1])){ const rt = A.rt; rt.gMiss = rt.gMiss || {}; rt.gMiss[gp[0]] = (rt.gMiss[gp[0]] || 0) + 1;
-      sfx.nope(); handOff(p.t); showToast(AGAIN_MISS); if (rt.gMiss[gp[0]] >= 2 && !at(...sq)) flashCell(sq, 3000); return false; } } }
+    if (gp && roomOf(x, y) === r){ const sq = uniGradLane(r)[gp[2]]; if (!(x === sq[0] && y === sq[1])){ const rt = A.rt; rt.gMisses = rt.gMisses || {}; rt.gMisses[gp[0]] = (rt.gMisses[gp[0]] || 0) + 1;   // (round 8: the count was rt.gMiss, which uniGradCheck replaced every tick with the missing part: it never reached 2)
+      
+      sfx.nope(); handOff(p.t); showToast(AGAIN_MISS); if (rt.gMisses[gp[0]] >= 2 && !at(...sq)) flashCell(sq, 12000, true, true); return false; } } }
   { const r = A.on && A.rt && A.rt.room, keep = r && r.onGhost && !A.solved.has(r.id) && L.ghosts.filter(g => g.keep && g.t === p.t);
     // (r.onGhost, 222 variant C: r222c-wobbly3 s0050-s0090 built "my own way" beside the ghosts and nothing joined: a piece of the answer's
     // kind is taken only ON its see-through green shape while one is up)
@@ -4746,6 +4747,7 @@ function interact(c){
   if (c.t === 'dust' && !c.pw && A.act === 1 && A.trapMet && !A.doorTrapOff && !A.solved.size && !A.bothSaid && trapHoleCell() && [...TRAP.trunk, ...TRAP.doorWire, ...TRAP.trapWire].some(([x, y]) => x === c.x && y === c.y)){ sfx.nope(); const h = trapHoleCell(); showToast('That dust is there already. Put yours in the GAP: the glowing square.'); flashCell(h, 2500); return true; }   // (round 15, leo-r14h s0033-s0035: the same words came back with a click sound and he could not tell his click did anything; no view turn: Tom)
   if (c.t === 'dust'){ sfx.click(); showToast(dustSay(c)); return true; }   // (the forest never teaches the 15: forest fix round 11)
   if (c.t === 'repeater' && A.on && A.rt && A.rt.room && A.rt.room.onlyOne&& !A.solved.has(A.rt.room.id) && roomOf(c.x, c.y) === A.rt.room){ sfx.nope(); showToast(ONLY_ONE_TAP); return true; }   // (r.onlyOne, rides 306-307: a3r306 'his clicks break the built clock'; 304's burn-out read as broken: the loop's wait is not his to change till the ride is passed)
+  if (c.t === 'repeater' && c.locked && gradRoomNow()){ sfx.nope(); showToast(GRAD_LOCK_SAY); return true; }   // (round 8, a5ab511-wanderer4 s0090: "Delay 3": the room's own repeater, changed by a tap he never meant. In 511 it is part of the room)
   if (c.t === 'repeater'){ c.delay = c.delay % 4 + 1; c.buf = null; sfx.click(); showToast('Delay ' + c.delay); saveBuildSoon(); return true; }
   return false;
 }
@@ -4763,6 +4765,8 @@ function wireSwitchOff(c){ const seen = new Set([c.y*NX + c.x]), q = [c];
   const r = templeRoomNow() && A.rt.room, sws = r ? (r.fixed || []).map(f => at(f.x, f.y)).filter(q => q && ['plate', 'button', 'lever'].includes(q.t)) : [];
   if (sws.length && !S.grid.some(q => q && (q.t === 'rblock' || (q.t === 'torch' && q.lit) || (q.t === 'dust' && q.pw > 0)) && roomOf(q.x, q.y) === r) && !sws.some(q => q.on || q.timer > 0)) return sws[0].t;
   return null; }
+const GRAD_LOCK_SAY = 'That piece is part of the room, so you can\'t pick it up.';   // (the room's own simple line, as in the hold-click)
+function gradRoomNow(){ const r = A.on && A.rt && A.rt.room; return !!(r && r.check === 'grad' && !A.solved.has(r.id)); }
 const SWITCH_WAIT = t => t === 'plate' ? 'Dark for now: nobody is standing on the plate. Wire joined up? Then stand on it!' : (t === 'button' ? 'Dark for now: a button gives power for a MOMENT only. Wire joined up? Then press it and watch!' : `Dark for now: the ${t} is OFF. Wire joined up? Then flip it!`);   // (PLACEHOLDER, for the script session)
 // (gate run #6 room 9 step 52: Hint 2 moved one dust and the "Not touching" box lit TWO squares; he filled the wrong one and undid the hint.) With a Hint
 // pressed in this room, a corner's two squares become ONE: the one on the room's own way, else the one nearer the room's POWER (a lit wire, a lever that is on)
@@ -4782,7 +4786,7 @@ function noPowerWhy(c){
     const J = A.benchJob; if (J && !J.done){ const jm = mid.filter(([x, y]) => J.sq.some(q => q[0] === x && q[1] === y)); if (jm.length) mid = jm; }
     mid = cornerMid(mid); mid.forEach(m => flashCell(m)); return 'Not touching! Dust joins on its SIDES, not its corners. ' + (mid.length ? 'Fill the glowing square.' : 'Join them up.'); }
   if (templeRoomNow()){ const g = wireGaps(c); if (g.length){ g.forEach(q => flashCell(q, 5000)); return GAP_DARK; } }
-  { const sw = wireSwitchOff(c); if (sw) return SWITCH_WAIT(sw); }
+  { const sw = wireSwitchOff(c); if (sw && !(gradRoomNow() && A.rt.gT0 == null)) return SWITCH_WAIT(sw); }   // (round 8, wanderer4 s0093, s0100: in 511 the line came on every missed tap on a wire; it is said only while the machine is being tested)
   return 'No power here. Nothing with power touches it.';
 }
 // a red block put down touching a dark lamp (or door...) only at its CORNER: the lamp stays off by the rules, so say why and light the
@@ -28967,6 +28971,7 @@ function uniMesh(c, add, g, ghost){
       else { put(q, cbox(v ? 1 : .18, 2, v ? .18 : 1), U.iron, v ? 0 : -.41, 1, v ? -.41 : 0); }
       return true; }
     case 'note': {
+      if (c.locked && A.on && A.rt && A.rt.room && A.rt.room.check === 'grad'){ add(G.cube, U.stone); const q0 = sub(); put(q0, cbox(.5, .04, .5), U.stoneDark, 0, 1.01, 0); return true; }   // (round 8, wanderer4 s0053: the room's own bell looked like his, a wooden block with a green top: in 511 it is plain stone)
       add(G.cube, U.wood); const q = sub();
       [-.25, .25].forEach(o => { put(q, cbox(1.01, .04, .06), U.woodDark, 0, .5 + o, .5); put(q, cbox(.06, .04, 1.01), U.woodDark, .5, .5 + o, 0); });
       const hue = new THREE.MeshBasicMaterial({color:new THREE.Color(NOTE_HUE(c.delay || 1))}); put(q, cbox(.5, .04, .5), hue, 0, 1.01, 0);
@@ -29034,6 +29039,7 @@ function uniInteract(c){
   if (uniGradOtherButton(c)) return true;
   if (c.demo && (c.t === 'lever' || c.t === 'button') && A.on && A.rt && A.rt.room && !A.rt.demo){ const r = A.rt.room, own = (r.fixed || []).find(q => q.t === c.t && !q.demo);   // (a5r503b-impatient4 s0039-s0045: 'goto lever' and his clicks went to Professor Lemur's demo lever; his own stayed ON, and OFF never ticked)
     sfx.nope(); if (own) flashCell([own.x, own.y], 3000); showToast(UNI_DEMO_LEVER(r.host || 'the professor', c.t)); return true; }
+  if (c.t === 'note' && c.locked && gradRoomNow()){ sfx.nope(); showToast(GRAD_LOCK_SAY); return true; }   // (round 8, wanderer4 s0062-s0063: the other machine's bell was taken for a desk and played "Note 2 of 25")
   if (c.t === 'note'){ c.delay = (c.delay || 1) % 25 + 1; { const was = c.playedAt; uniPlay(c); c.playedAt = was; }   // (a tap plays it, but only POWER counts for the doorbell: tapping a note just before or after the bell is no DONK)
     showToast(`Note ${c.delay} of 25${c.delay === 25 ? ' (the highest!)' : c.delay === 1 ? ' (back to the lowest)' : ''}`); syncVisuals(); saveBuildSoon(); if (c.locked) uniPitchKeep(c); return true; }
   if (c.t === 'lectern'){ sfx.click(); if (c.book === 'all') uniBookIndex(); else uniBookAsk(c.book); return true; }
@@ -29908,7 +29914,10 @@ function uniGradSeen(L2){ camera.updateMatrixWorld(); const cr = canvas.getBound
 function uniGradHold(W, done){ const H = W.hold; if (!H) return; const t = (A.clock || 0) - W.t0; H.u = done ? 0 : W.hatAt == null ? 1 : Math.max(0, 1 - ((A.clock || 0) - W.hatAt)/GRAD_SHOT.ride);
   H.cells.forEach(c => { const g = cellGroups[c[1]*NX + c[0]], o = at(...c); if (!g || !o) return; const p = cellPos(...c), q = cellPos(c[0] - H.d[0], c[1] - H.d[1]); g.position.set(p.x + (q.x - p.x)*H.u, p.y, p.z + (q.z - p.z)*H.u); });
   if (!H.u) W.hold = null; }
-function uniGradCamEnd(){ const W = A.gradCam; if (!W) return; uniGradHold(W, true); { const g = cellGroups[W.lane.bell[1]*NX + W.lane.bell[0]]; if (g) g.rotation.set(0, 0, 0); } A.gradCam = null; if (W.cine && CINE.on){ cineEnd(); subtitle(null, ''); } }
+function uniGradCamEnd(){ const W = A.gradCam; if (!W) return; uniGradHold(W, true); { const g = cellGroups[W.lane.bell[1]*NX + W.lane.bell[0]]; if (g) g.rotation.set(0, 0, 0); } A.gradCam = null; if (W.cine && CINE.on){ cineEnd(); subtitle(null, ''); }
+  // (round 8, wanderer4 s0033-s0050: after a press he stood facing the GRADUATE! button and Barold's tall gold beam was behind him. Round 2: the view turns to the first of Barold's blocks still in)
+  if ((A.uniGrad || 0) === 1 && !S.simulating && inFP() && A.on && A.rt && A.rt.room === W.room){ const wr = GRAD_PARTS.map(q => W.lane[q[2]]).find(p => { const c = at(...p); return c && c.gradWrong; });
+    if (wr){ const c = cellPos(...wr); stopMoving(); P.yaw = Math.atan2(-(c.x - P.x), -(c.z - P.z)); P.pitch = -.12; } } }
 function uniGradCamApply(s){ const W = A.gradCam; if (!W) return; if (!A.on || !A.rt || A.rt.room !== W.room || (A.clock || 0) - W.t0 > 20000 || (W.end && (A.clock || 0) > W.end && (W.focus || (W.hatAt != null && (A.clock || 0) >= W.hatAt + GRAD_SHOT.ride + GRAD_SHOT.hold)))){ uniGradCamEnd(); return; }   // (a press that worked: not before the hat has ridden home in its own shot)
   const n = uniGradShotName(W), F = uniGradFrameOf(W);
   if (n !== W.shot || !W.pos){ W.shot = n; W.pos = F.pos.clone(); W.look = F.look.clone(); }   // (a cut, as a cutaway cuts: never a slow swing seen half way, s0011 "the view jumped up high")
@@ -29933,7 +29942,7 @@ function uniGradRound(r, k, fresh){
   A.uniGrad = k; const L2 = uniGradLane(r), rt = A.rt && A.rt.room === r ? A.rt : null;
   r.propAtW = L2.prop; r.projAtW = L2.proj; r.targetAtW = L2.target; r.fireAtW = L2.fire;
   r.sol = r.grad.solW[k >= 2 ? 1 : 0]; r.keepGhost = k === 0; r.gradHand = false; r.gradOnly = null; if (fresh) A.uniGradTnt = false; r.goal = r.grad.goals[k] || r.grad.goals[0];
-  if (rt){ rt.gT0 = null; rt.gHint = 0; rt.gYes = {}; rt.gGlow = {}; rt.gNext = 0; rt.said = null; rt.last = null; rt.gRound = k; }
+  if (rt){ rt.gT0 = null; rt.gHint = 0; rt.gMisses = {}; rt.gYes = {}; rt.gGlow = {}; rt.gNext = 0; rt.said = null; rt.last = null; rt.gRound = k; }
   uniGradButtons(r); uniGradOther(r, k); if (!fresh) return;
   uniCells(r, c => !c.locked && !c.home).forEach(c => setCell(c.x, c.y, null));   // his parts (wherever they were pushed) and Barold's blocks go
   uniPistonsBack(r);
@@ -30012,8 +30021,8 @@ function uniGradHint(r){   // the Hint ladder (R2 / R3; R1 has the room's own gr
   if (k0 === 0) return false;
   const n = rt.gHint = (rt.gHint || 0) + 1;
   // (the fix round: press 1 the job's words and its square glows; press 2 on, the part's green shape too: the ONE piece, as promised)
-  if (k0 === 1){ if (miss[0] === 'bell') uniGradWireShow(L2); flashCell(L2[miss[2]], 6000); hintLook(L2[miss[2]]); if (n >= 2){ r.keepGhost = true; r.gradOnly = miss[1]; uniGradHand(miss[1]); } showCard('Hint', r.hints[miss[0]]); return true; }
-  if (n === 1){ if (miss[0] === 'bell') uniGradWireShow(L2); showCard('Hint', r.hints[miss[0]]); return true; }
+  if (k0 === 1){ if (miss[0] === 'bell') uniGradWireShow(L2); flashCell(L2[miss[2]], 6000); hintLook(L2[miss[2]]); if (n >= 2){ r.keepGhost = true; r.gradOnly = miss[1]; uniGradHand(miss[1]); } { const bc = at(...L2[miss[2]]); showCard('Hint', bc && bc.gradWrong ? r.goalFix : r.hints[miss[0]]); } return true; }   // (round 8, wanderer4 s0055: "The bell is missing" when Barold had SWAPPED it: on his plain block the card is the round's own Barold line)
+  if (n === 1 && !(rt.gMisses && rt.gMisses[miss[0]] >= 3)){ if (miss[0] === 'bell') uniGradWireShow(L2); showCard('Hint', r.hints[miss[0]]); return true; }   // (round 8: after 3 misses on a piece, press 1 shows its green shape)
   r.keepGhost = true; r.gradHand = true; if (!uniGradMissAll(r).includes((ITEMS[sel] || {}).id)) uniGradHand(miss[1]); showCard('Hint', r.handHint); return true;
 }
 // (a5z511-wobbly5 s0095-s0118: the slime took 5 tries, Hint 1 was words and Hint 2 showed nothing because the piece in his hand was not the missing one: the second press shows the shape for the piece in his hand, and if that is not a piece still missing, the Hint puts the first missing piece there)
@@ -31190,6 +31199,7 @@ function uniExercise0(id){
 const UNI_TEST = {
   labels(){ return UNI_ROOMS.flatMap(r => (r.fixed || []).filter(f => f.label || f.tag).map(f => ({room:r.id, text:String(f.label || f.tag).toUpperCase(), cell:[f.x, f.y]}))); },   // (test-uni-labels.js: every room part's label)
   gradTo(k){ const r = uniRoom(511); if (!r || !A.rt || A.rt.room !== r) return false; uniGradRound(r, k, true); uniGradCarry(r); return true; },   // (the test drive: jump to round k, as the carry after a passed round does)
+  flashes(){ return FLASH.list.map(m => ({cell:m.userData.cell, beam:!!m.userData.beam})); }, hand(){ return ITEMS[sel] ? ITEMS[sel].id : null; },   // (test-room511-round8)
   hintTarget(){ const b = BEAT.cur; return b && b.id === 'hint:sq' ? cellAtWorld(b.target.x, b.target.z) : null; },   // (test-room511-round7: the cell the Hint's Look! arrow points at)
   gradPut(except){ const r = uniRoom(511); if (!r) return false; uniGradPut(r, except); return true; },
   grad(){ const r = uniRoom(511), rt = A.rt && A.rt.room === r ? A.rt : {}; if (!r) return null; const L2 = uniGradLane(r), c = p => { const q = at(...p); return q ? q.t + (q.locked ? '*' : '') + (q.gradWrong ? '!' : '') : null; };   // (511: the round, the lane's squares, the last press)
@@ -31802,7 +31812,7 @@ window.__game.marks = {
 };
 window.__game.aimPoint = () => aimPoint().map(Math.round);   // (test-recover.js: the aiming square follows an unlocked mouse)
 window.__game.ladderTops = () => ladderTops().map(({r, side, out}) => ({id:r.id, entry:r.entry, out, side:side.map(([x, y]) => S.walls[y*NX + x]), vines:[-1, 0, 1].map(o => { const [ex, ey] = r.entry, x = ex + out[0] + (out[0] ? 0 : o), y = ey + out[1] + (out[1] ? 0 : o); return S.ladder[y*NX + x]; }), sign:decorRoot.children.some(o => o.userData.ladderTop === r.id)}));   // (test-recover.js: rooms 9 and 21's drop)
-window.__game.lookOf = (x, y) => { const c = at(x, y); if (!c) return null; const m = buildMesh(c); let wisp = false, charred = false; m.traverse(o => { if (o.userData.burntWisp) wisp = true; if (o.material === M.charred) charred = true; }); return {t:c.t, burnt:c.burnt || 0, wisp, charred, smokeGreen:M.glowSmoke.map === M.glowGreen.map}; };   // (test-recover.js: a burnt-out torch looks burnt out)
+window.__game.lookOf = (x, y) => { const c = at(x, y); if (!c) return null; const m = buildMesh(c); let wisp = false, charred = false, parts = 0; m.traverse(o => { if (o.isMesh) parts++; if (o.userData.burntWisp) wisp = true; if (o.material === M.charred) charred = true; }); return {t:c.t, parts, burnt:c.burnt || 0, wisp, charred, smokeGreen:M.glowSmoke.map === M.glowGreen.map}; };   // (test-recover.js: a burnt-out torch looks burnt out)
 // (test-ui-polish.js: the UI polish batch's hooks)
 window.__game.ui = {
   topBtns(open){ if (open === true) topBtnsShow(); else if (open === false) topBtnsHide(); return {open:TOPB.open, shown:topBtnsRow().filter(b => b.style.display !== 'none' && !b.hidden).map(b => b.id)}; },   // (the top buttons tuck away: a test that clicks one for real calls topBtns(true) first)
