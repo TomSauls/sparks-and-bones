@@ -4587,7 +4587,7 @@ function place(item, x, y, clicked){
   // (fix round 3, a5w511-impatient4 s0080-s0092: in the real machine's round his slime went down in front of the piston's face, silently,
   // and he never knew it was wrong. Round 3 is the act's 'alone' step: a part off its own square is the alone step's miss (againMissed's
   // words and way: back to his hand, and after two misses its square flashes)
-  { const r = A.on && A.rt && A.rt.room, gp = r && r.check === 'grad' && r.grad && r.grad.lanesW && !A.solved.has(r.id) && (A.uniGrad || 0) >= 2 && GRAD_PARTS.find(q => q[1] === p.t);
+  { const r = A.on && A.rt && A.rt.room, gp = r && r.check === 'grad' && r.grad && r.grad.lanesW && !A.solved.has(r.id) && (A.uniGrad || 0) >= 1 && GRAD_PARTS.find(q => q[1] === p.t);   // (round 9, a5ac511-wanderer4 s0051: in round 2 too his slime on a wrong square went down silently)
     if (gp && roomOf(x, y) === r){ const sq = uniGradLane(r)[gp[2]]; if (!(x === sq[0] && y === sq[1])){ const rt = A.rt; rt.gMisses = rt.gMisses || {}; rt.gMisses[gp[0]] = (rt.gMisses[gp[0]] || 0) + 1;   // (round 8: the count was rt.gMiss, which uniGradCheck replaced every tick with the missing part: it never reached 2)
       
       sfx.nope(); handOff(p.t); showToast(AGAIN_MISS); if (rt.gMisses[gp[0]] >= 2 && !at(...sq)) flashCell(sq, 12000, true, true); return false; } } }
@@ -19200,7 +19200,7 @@ function hostWalkFrame(dt){
     const settle = () => { const fl = floorAtWorld(m.position.x, m.position.z); u.y0 = fl; if (!(u.hop > 0)) m.position.y = fl; };
     if (mx === w.to[0] && my === w.to[1]){ const c = cellPos(...w.to); m.position.x = c.x; m.position.z = c.z; settle(); face(); L.splice(i, 1); A.hostArrived = (A.hostArrived || 0) + 1; continue; }
     const tc = cellPos(...w.to), d = Math.hypot(m.position.x - P.x, m.position.z - P.z), ahead = Math.hypot(m.position.x - tc.x, m.position.z - tc.z) < Math.hypot(P.x - tc.x, P.z - tc.z);
-    const hold = (DLG.on && !dlgSoft()) || CINE.on || (ahead && d > HOST_GAP);
+    const hold = (DLG.on && !dlgSoft()) || CINE.on || (ahead && d > (w.gap || HOST_GAP));
     if (hold && !inDoorway(mx, my)){ w.waiting = true; settle(); face(); continue; }   // you've fallen behind (or someone's talking): he waits for you, but never in a doorway
     w.waiting = false; w.age += dt;
     if (!w.path || !w.path.length || w.age > 1500){ w.age = 0; w.path = bfsPath([mx, my], w.to); }
@@ -28575,7 +28575,7 @@ function mayaCineEnd(){ if (!A.mayaCine) return; A.mayaCine = null; cineEnd(); s
 function mayaSkip(){ if (A.mayaCine){ mayaCineEnd(); return true; } if (A.mayaCut){ A.mayaCut = null; cineEnd(); subtitle(null, ''); mayaCourtParts(); return true; } if (A.sunset && !A.sunset.done){ A.sunset.t = 1e9; return true; } return false; }
 // the host stands just outside the next room's door (never on a puzzle cell)
 function mayaHostsTo(r){
-  r = r || ROOMS.find(q => !A.solved.has(q.id)); if (!r) return;
+  r = r || ROOMS.find(q => !A.solved.has(q.id)); if (!r){ if (!A.uniEnd && !A.uniFinale) uniHeadToHall(false); return; }   // (every classroom done: the Headmonkey waits by the Great Hall's side door)
   const d = r.entry, [ix, iy] = entryOf(r), ox = 2*d[0] - ix, oy = 2*d[1] - iy, sx = Math.sign(d[0] - ix), sy = Math.sign(d[1] - iy);
   const host = A.hosts && A.hosts[r.host]; if (!host) return; hostPlace(host, [ox + (sy ? 2 : 0), oy + (sx ? 2 : 0)]);
 }
@@ -29975,6 +29975,13 @@ function uniGradMarks(r, L2, k0){ const want = k0 === 1 && !A.solved.has(r.id) ?
 function uniGradCarry(r){ if (S.simulating || !inFP()) return; const L2 = uniGradLane(r), me = L2.me; if (!me || at(...me)) return;
   const c = cellPos(...me), ks = ['fire', 'bell', 'prop', 'target', 'slime', 'stand'], m = ks.reduce((t, k) => t.add(cellPos(...L2[k])), new THREE.Vector3()).multiplyScalar(1/ks.length);
   stopMoving(); P.fling = null; P.x = c.x; P.z = c.z; P.y = c.y; P.yaw = Math.atan2(-(m.x - c.x), -(m.z - c.z)); P.pitch = -.3; }
+// (round 9, a5ac511-wanderer4 s0037-s0064: a press pushed Barold's plain block by the hat one square on: it lost its gold beam and its square stood
+// empty, so "nothing glows" for 28 actions. His plain block that a piston pushed off its square goes back to it, and glows again)
+function uniGradPlainBack(r, L2){ let ch = false;
+  GRAD_PARTS.forEach(([k, t, p]) => { const sq = L2[p]; if (at(...sq)) return;
+    const c = uniCells(r, q => q.t === 'stone' && !q.locked && !q.gradHat && !q.label && !q.home && !q.mov).find(q => Math.abs(q.x - sq[0]) + Math.abs(q.y - sq[1]) <= 2 && !GRAD_PARTS.some(([, , p2]) => L2[p2][0] === q.x && L2[p2][1] === q.y));
+    if (c){ setCell(c.x, c.y, null); c.x = sq[0]; c.y = sq[1]; c.gradWrong = true; setCell(sq[0], sq[1], c); ch = true; } });
+  if (ch){ S.gridDirty = true; if (!S.simulating) syncVisuals(); } }
 function uniGradMissing(r){ const L2 = uniGradLane(r); return GRAD_PARTS.find(([k, t, p]) => { const c = at(...L2[p]); return !(c && c.t === t); }) || null; }
 function uniGradCheck(r, rt, say){
   if (rt.gRound !== (A.uniGrad || 0)) uniGradRound(r, A.uniGrad || 0, false);
@@ -29992,7 +29999,7 @@ function uniGradCheck(r, rt, say){
   { const n = at(...L2.bell); if (n && n.t === 'note' && n.playedAt >= rt.gT0 - 2){ rt.gBell = true; if (A.gradCam) A.gradCam.rang = true; } }
   const can = A.uniCan && A.uniCan.n !== rt.gCanN ? A.uniCan.k : null, age = S.tick - rt.gT0;
   if (age < 25 || (!can && age < 90) || A.uniShot) return;
-  rt.gT0 = null;
+  rt.gT0 = null; if (k0 === 1) uniGradPlainBack(r, L2);
   const h = at(...L2.stand), hatOk = !!(h && h.home), bellOk = rt.gBell, canOk = can === 'hit';
   if (A.gradCam) A.gradCam.end = (A.clock || 0) + (bellOk && canOk && hatOk ? 4000 : 1);   // (a press that failed: its part was close from the press on; the cutaway ends as his line comes: the talk box is not drawn in a cutaway)
   if (A.gradCam && !(bellOk && canOk && hatOk)) A.gradCam.focus = (!bellOk ? L2.bell : !canOk ? L2.prop : L2.slime).slice();   // (fix round 3: the view ends on the part that failed)   // (the view stays on the machine a moment after: what rang, flew and rode, or the square that flashes)
@@ -30776,8 +30783,18 @@ function uniHeadWalk(){
 }
 const UNI_AFTER = {'Professor Capuchin':['Top marks! Doors are my favourite. After bananas.'], 'Professor Howler':['HOOOWL! That means "well done".'],
   'Professor Lemur':['Brilliant. And I\'m still not a monkey.', 'A lemur would be proud. I AM proud.'], 'Professor Gorilla':['*rumbly burp* That means I\'m happy. VERY happy.', 'BOOM! Sorry. I just like saying it. BOOM.'], 'Professor Orangutan':['Lovely. I\'ll make pumpkin soup.'], 'Sir Reginald':['Splendid flying. Did I mention...? Top marks. *blub*'], 'Professor Gibbon':['WHOOP WHOOP! That\'s gibbon for "brilliant".']};
+// (round 9, a5aa511-beeline2, a5ab511-wanderer4, a5ac511-wanderer4: FIVE children in a row lost the diamond trail on the walk from 511 to the Great Hall
+// (62 squares, three turns, a corridor with the walkers in it): rounds 5 and 7 added an arc and corner diamonds and it still failed. The Headmonkey now
+// WALKS it ahead of him, as the Captain and the other hosts do (hostWalk: real paths, waits when he falls behind, never in a doorway) and stands by the
+// hall's side door; the trail and the beam stay as they were)
+function uniHallSpot(){ const o = uniHallIn(UNI_TOP.side, [-1, 0]); return [[o[0], o[1] + 1], [o[0], o[1] - 1], [o[0] - 1, o[1]]].find(([x, y]) => passableCell(x, y) && !at(x, y)) || o; }
+function uniDoorIn(){ const r = uniRoom(UNI_LAST), [ex, ey] = r.exit; return [[ex, ey - 2], [ex, ey - 3], [ex, ey - 1]].find(([x, y]) => passableCell(x, y) && !at(x, y)) || [ex, ey - 1]; }
+// leg 1: he goes to the room's door and waits there INSIDE the room, in view; leg 2 (uniLeadFrame): the child within 7 squares of him, he walks the way, never more than 5 ahead
+function uniHeadToHall(walk){ const m = A.headmonkey; if (!m) return; if (walk){ A.uniLead = 1; hostWalk(m); hostPlace(m, uniDoorIn()); } else { A.uniLead = 0; hostPlace(m, uniHallSpot()); } }
+function uniLeadFrame(){ const m = A.headmonkey; if (A.uniLead !== 1 || !m || DLG.on || CINE.on || (A.hostWalks || []).some(w => w.m === m)) return;
+  if (Math.hypot(m.position.x - P.x, m.position.z - P.z) > 7) return; A.uniLead = 2; hostWalk(m); hostPlace(m, uniHallSpot()); const w = A.hostWalks.find(q => q.m === m); if (w) w.gap = 5; }
 function uniSolved(r){
-  A.uniSolvedAt = A.clock || 0; uniGatesOpen(r.id);   // the next classroom's door (or the Great Hall's) opens
+  A.uniSolvedAt = A.clock || 0; uniGatesOpen(r.id); if (r.id === UNI_LAST) uniHeadToHall(true);   // the next classroom's door (or the Great Hall's) opens
   const lines = UNI_AFTER[r.host]; if (lines) A.uniDue.push({at:(A.clock || 0) + 6500, fn:() => (A.rt && A.rt.room && A.rt.room !== r && !A.solved.has(A.rt.room.id)) || hostTell(r.host, bag('uniAfter' + r.host, lines))});
   if (r.id === 505 && A.gloop) A.uniDue.push({at:(A.clock || 0) + 3000, fn:() => { if (A.gloop){ A.gloop.userData.home = 1; } }});
   // (fix round 3, a5w511-impatient4 s0010-s0012: 510's line came 4.5 s late, in 511, and stayed up over his first GRADUATE! press. It is
@@ -30789,6 +30806,7 @@ const uniInOpenRoom = () => !!(A.rt && A.rt.room && !A.solved.has(A.rt.room.id))
 function uniBookAway(){ if (!uniInOpenRoom()) return; if (typeof TOAST_ARB !== 'undefined' && TOAST_ARB.q) TOAST_ARB.q = TOAST_ARB.q.filter(q => q[0] !== UNI_BOOK_SAY); const t = $('#toast'); if (t && t.classList.contains('show') && t.textContent === UNI_BOOK_SAY) hideToast(); }
 const uniBeat = id => { if (A.uniBeats.has(id)) return false; A.uniBeats.add(id); advSaveSoon(); return true; };
 function uniBeatsFrame(){
+  uniLeadFrame();
   if (A.uniDue.length){ const i = A.uniDue.findIndex(d => (A.clock || 0) >= d.at && (d.any || (!DLG.on && !CINE.on))); if (i >= 0){ const d = A.uniDue.splice(i, 1)[0]; d.fn(); return; } }
   if (DLG.on || CINE.on || !A.uniMet || tut || A.uniFinale) return;
   const here = A.rt && A.rt.room; if (here && !A.solved.has(here.id)) return;   // story happens between classrooms, never in the middle of one
@@ -30808,7 +30826,7 @@ function uniGallery(){
   const T = UNI_TOP, e = UNI_FLOOR + 1, mid = cellPos(A.portraitX || Math.round((T.x0 + T.x1)/2), T.y0 + 6);
   A.uniFinale = {stage:'gallery', t:0};
   P.x = mid.x; P.z = mid.z; P.y = mid.y; P.yaw = 0; P.pitch = .25;
-  if (A.headmonkey){ A.headmonkey.position.copy(cellPos(UNI_TABLET_X - 2, T.y0 + 4)); A.headmonkey.userData.y0 = A.headmonkey.position.y; }   // (beside the Temple Rules tablet, not in front of it)
+  if (A.headmonkey){ A.hostWalks = (A.hostWalks || []).filter(w => w.m !== A.headmonkey); A.headmonkey.position.copy(cellPos(UNI_TABLET_X - 2, T.y0 + 4)); A.headmonkey.userData.y0 = A.headmonkey.position.y; }   // (beside the Temple Rules tablet, not in front of it)
   if (A.monkey) A.monkey.position.copy(cellPos((A.portraitX || 34) + 2, T.y0 + 5));
   Object.entries(A.hosts || {}).filter(([who]) => /^Professor/.test(who)).forEach(([who, m], k) => { m.position.copy(cellPos([25, 28, 31, 37, 40, 43][k % 6], T.y0 + 5)); m.userData.y0 = m.position.y; });   // the professors line up along the front of the dais
   const seen = A.uniBeats.has('gallery');
@@ -31221,6 +31239,11 @@ const UNI_TEST = {
   tablet(){ const t = A.uniTablet; if (!t) return null; const p = t.getWorldPosition(new THREE.Vector3()); p.y += .95; const m = A.headmonkey; return {text:t.userData.text, onWall:!!t.parent, pointing:!!A.uniPointing, arm:m && m.userData.arms ? +m.userData.arms[1].rotation.x.toFixed(2) : null, looked:!!(BEAT.cur && BEAT.cur.target === t), seen:playerSees(p.x, p.y, p.z), line:DLG.on && DLG.q ? DLG.q[DLG.i][1] : ''}; },   // (test-university.js: the Barrington callback)
   bookFit(){ const out = []; UNI_ROOMS.forEach(r => { uniBookOpen(r.id); document.querySelectorAll('#uniBook .ubCanvas').forEach(cv => { const b = cv.getBoundingClientRect(); out.push({id:r.id, fit:cv.dataset.fit === '1', lines:+cv.dataset.lines, w:cv.width, shownW:Math.round(b.width), left:Math.round(b.left), right:Math.round(b.right)}); }); }); uniBookClose(); return out; },
   standMark(){ return A.uniStand ? A.uniStandAt || A.uniStandSide : null; }, profLines(){ return A.uniProfLines || null; }, preview(){ hover(...centre()); let arrows = 0; let hang = 0; previewRoot.traverse(o => { if (o.userData.faceArrow) arrows++; if (o.userData.hangOn) hang++; }); return {kids:previewRoot.children.length, hover:hoverCell, sel:ITEMS[sel] && ITEMS[sel].id, arrows, hang}; }, crumbs(){ return A.wf && A.wf.forced ? A.wf.crumbs.length : 0; }, place(){ return uniPlaceName(); },
+  walkOut(from){ const c = objectiveCell(), me = from || cellAtWorld(P.x, P.z), p = c && trailCells(me, c); return {obj:c, me, path:p ? p.map(q => [q.x !== undefined ? Math.round(q.x + NX/2 - .5) : q[0], q.z !== undefined ? Math.round(q.z + NY/2 - .5) : q[1]]) : null, exit511:uniRoom(511).exit}; },   // (test-room511-round9: the walk-out's squares)
+  // what a child sees of the way on: every trail diamond and the Headmonkey in view, as page pixels (test-room511-round9's tester steers by these only)
+  onScreen(){ const W = A.wf, r = canvas.getBoundingClientRect(), pj = (x, y, z) => { stepFP(0); world.updateMatrixWorld(); const q = new THREE.Vector3(x, y, z).project(camera); return [r.left + (q.x + 1)/2*r.width, r.top + (1 - q.y)/2*r.height]; }, m = A.headmonkey;
+    return {crumbs:W ? W.crumbs.filter(c => c.parent && crumbSeen(c)).map(c => ({i:c.userData.pi ?? c.userData.i, arc:!!c.userData.arc, d:Math.hypot(c.position.x - P.x, c.position.z - P.z), px:pj(c.position.x, c.position.y, c.position.z)})) : [], monkey:m && playerSees(m.position.x, m.position.y + 1, m.position.z, .9) ? pj(m.position.x, m.position.y + 1, m.position.z) : null,
+      monkeyD:m ? Math.hypot(m.position.x - P.x, m.position.z - P.z) : -1, me:cellAtWorld(P.x, P.z), yaw:P.yaw, monkeyCell:m ? cellAtWorld(m.position.x, m.position.z) : null, hall:uniHallSpot(), fin:!!A.uniFinale}; },
   trail(){ const c = objectiveCell(), p = c && bfsPath(cellAtWorld(P.x, P.z), c); return {obj:c, len:p ? p.length : -1}; },
   portrait(){ return {curtain:!!(A.curtain && A.curtain.visible), barold:!!A.portraitB}; },
   puffer(){ const rg = A.reggie; return !!(rg && rg.userData.puffer); },
