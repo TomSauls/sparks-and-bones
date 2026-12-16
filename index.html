@@ -2635,7 +2635,7 @@ function vkey(c){
     case 'lever': return 'l'+c.on+effAttach(c)+(c.look ? c.look + c.dir : '')+(A.act === APE_ACT ? 'a' : '');
     case 'button': return 'b'+(c.timer>0)+effAttach(c)+(c.look === 'big' ? 'B' + c.x + ',' + c.y : '');
     case 'lamp': return 'L'+c.lit+(c.look || '')+(lampBulbs() ? 'b' : '');
-    case 'stone': return c.powered ? 'sP' + (A.act === APE_ACT || A.act === FUN_ACT ? 'a' : '') : 'stone';   // (Act 3 too since 13 Dec: a3r308k/b, the bright pink powered block beside the lamp read as the lamp)
+    case 'stone': return c.gradReal ? 'stoneGR' : c.powered ? 'sP' + (A.act === APE_ACT || A.act === FUN_ACT ? 'a' : '') : 'stone';   // (Act 3 too since 13 Dec: a3r308k/b, the bright pink powered block beside the lamp read as the lamp)
     case 'torch': return 't'+c.lit+effAttach(c)+(c.burnt > 0 ? 'b' : '')+(c.look || '')+(lampBulbs() ? 'f' : '');
     case 'repeater': return 'r'+c.dir+c.delay+c.out;
     case 'tnt': return 'x'+(c.fuse > 0 && c.fuse % 4 < 2);
@@ -19251,6 +19251,7 @@ function objectiveFrame(dt){
     path.slice(0, 120).forEach((q, i) => { if (i >= 8 && i % 2) return;   // (every square for the first 8, so it starts right at your feet: Novice run 1 couldn't find where it began; all the way, up to 120 squares: run 7's stopped mid-plaza)
       const deck = A.act === 1 && onSummit();   // (on the Skull's deck the trail is BLUE and bigger: quick pass legs-run16h, s0040-s0045, red dots read as the temple's red carpet and red dust, and the tester followed the carpet into the temple)
       const m = glow(deck ? (M.crumbDeck || (M.crumbDeck = new THREE.SpriteMaterial({map:new THREE.CanvasTexture(glowCV('40,190,255')), transparent:true, depthWrite:false}))) : day ? (M.crumbDay || (M.crumbDay = new THREE.SpriteMaterial({map:crumbDayTex(), transparent:true, depthWrite:false}))) : new THREE.SpriteMaterial({map:M.glowGreen.map, color:0xff2a10, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}), deck ? .85 : .55, 0); m.position.set(q.x, q.y + (deck ? .2 : jungleBigDots() ? .45 : .12), q.z); m.userData.i = i; decorRoot.add(m); W.crumbs.push(m); });
+    if (A.act === UNI_ACT && W.crumbs.length && !ROOMS.some(q => !A.solved.has(q.id))) uniWalkOutArc(W);
   }
   // the forest's dots (fix round 4, run 4: "the dots vanish when I turn", they were laid afresh from wherever you stood every 2 s, so they
 // jumped about and began at your feet): ONE line laid in the world along the trail, from the door you came out of (or where Dr Zest met
@@ -19296,6 +19297,16 @@ function apeDotsFrame(W, c){
       if (!W.crumbs.some(crumbSeen)){ const vx = tg.position.x - P.x, vz = tg.position.z - P.z, v = Math.hypot(vx, vz) || 1, fw = (vx*-Math.sin(P.yaw) + vz*-Math.cos(P.yaw))/v, rt = vx*Math.cos(P.yaw) - vz*Math.sin(P.yaw);
         showToast(APE_DOTS_WHERE(fw < -.5 ? 'back' : rt > 0 ? 'right' : 'left')); W.said = true; } } }
 }
+// (round 5, a5y511-beeline5 s0081-s0098: on the walk-out to the Great Hall "the orange diamond trail stopped showing after a few squares":
+// it turned a corner, and where he stood (by a wall, or with the trail at his feet, under a level look) no diamond was in view, so he turned
+// and turned and saw none. As the forest's Hint (apeDotsArc): when none is in view, a short line of diamonds starts a few steps in front of
+// him and curves round to the way's side, on to the trail; with no floor in view for them (a wall in front), the forest's words say which
+// way to turn (APE_DOTS_WHERE), at most every 5 s)
+function uniWalkOutArc(W){ if (!inFP() || W.crumbs.some(crumbSeen)) return; const tg = W.crumbs[Math.min(4, W.crumbs.length - 1)];
+  const arc = apeDotsArc(tg.position).filter(q => playerSees(q.x, q.y + .12, q.z, .9)), mat = M.crumbDay || (M.crumbDay = new THREE.SpriteMaterial({map:crumbDayTex(), transparent:true, depthWrite:false}));
+  arc.forEach((q, i) => { const m = glow(mat, .55, 0); m.position.set(q.x, q.y + .12, q.z); m.userData.i = i; m.userData.arc = true; decorRoot.add(m); W.crumbs.push(m); });
+  if (arc.length || DLG.on || talkUp() || (A.clock || 0) - (W.whereAt || -1e9) < 5000) return; W.whereAt = A.clock || 0;
+  const vx = tg.position.x - P.x, vz = tg.position.z - P.z, v = Math.hypot(vx, vz) || 1, fw = (vx*-Math.sin(P.yaw) + vz*-Math.cos(P.yaw))/v; showToast(APE_DOTS_WHERE(fw < -.5 ? 'back' : 'side')); W.said = true; }
 // the arc: from straight in front of you (3.5 squares out, where a level look still meets the ground) round to the bearing of the dot it
 // leads to, the shorter way; only squares you can walk on at your own level (a drop or a wall in front: it starts where the ground does)
 function apeDotsArc(tp){ const R = 3.5, b0 = P.yaw, b1 = Math.atan2(-(tp.x - P.x), -(tp.z - P.z)), d = Math.atan2(Math.sin(b1 - b0), Math.cos(b1 - b0)), [hx, hy] = cellAtWorld(P.x, P.z), y0 = cellPos(hx, hy).y;
@@ -28919,6 +28930,9 @@ function uniMesh(c, add, g, ghost){
     for (let k = 0; k < 4; k++) bar(.09, 3.5, .09, -.375 + k*.25, y0 + 1.75, 0); for (let k = 0; k < 4; k++) bar(1, .09, .11, 0, y0 + .4 + k*.9, 0);
     for (let k = 0; k < 4; k++) bar(.1, .2, .1, -.375 + k*.25, y0 - .05, 0);   // the spikes at the bottom
     return true; }
+  // (polish round, a5x511-wanderer2: "the real machine looked like the practice one": the REAL machine's hat is a real mortarboard, wider than
+  // a block, a gold tassel; the practice hat stays a plain block)
+  if (c.t === 'stone' && c.gradReal && !c.tall){ const U = uniMats(); add(G.cube, M.stone); add(cbox(1.6, .1, 1.6), U.eye, 0, 1.05, 0); add(cbox(.16, .08, .16), U.gold, 0, 1.14, 0); add(cbox(.06, .5, .06), U.gold, .74, .8, .74); return true; }
   if (!UNI_PARTS.has(c.t) && !c.tall) return false;
   const U = uniMats(), rot = (grp, d) => { grp.rotation.y = -d*Math.PI/2; return grp; };
   const sub = () => { const q = new THREE.Group(); g.add(q); return q; };
@@ -29282,7 +29296,7 @@ function uniBang(list){
   if (prop && proj) uniCanSay('together');
   else if (proj) uniCanSay(back && back.prop && back.fuse > 0 ? 'frontFirst' : 'frontOnly');
   else if (prop && left && left.proj){
-    if (left.fuse > 0) uniLaunch(r, left, r.targetAtW, Math.max(left.fuse, UNI_FLY + 3), 'hit');   // already fizzing: it FLIES
+    if (left.fuse > 0) uniLaunch(r, left, r.targetAtW, Math.max(left.fuse, (r.check === 'grad' ? GRAD_FLY : UNI_FLY) + 3), 'hit');   // already fizzing: it FLIES
     else uniLaunch(r, left, [left.x + (r.targetAtW[0] - left.x > 0 ? 2 : -2), left.y], 5 + Math.floor(Math.random()*6), 'flop');   // lit by the bang itself: too late, it flops out
   }
   A.uniReload = 0; syncVisuals();
@@ -29290,14 +29304,14 @@ function uniBang(list){
 }
 function uniLaunch(r, c, to, fuse, kind){
   setCell(c.x, c.y, null);
-  A.uniShot = {from:[c.x, c.y], to:to.slice(), t:0, T:kind === 'flop' ? 3 : UNI_FLY, fuse, kind};
+  A.uniShot = {from:[c.x, c.y], to:to.slice(), t:0, T:kind === 'flop' ? 3 : r && r.check === 'grad' ? GRAD_FLY : UNI_FLY, fuse, kind};   // (511: a slower flight, seen in its shot: round 5)
   if (!S.simulating){ tone(160, .2, 'square', .08, 0, 90); if (typeof fxRoot !== 'undefined'){ const m = new THREE.Mesh(G.cube, M.tntFlash || M.tnt); m.scale.setScalar(.8); m.raycast = () => {}; m.position.copy(cellPos(c.x, c.y)).add(new THREE.Vector3(0, .5, 0)); fxRoot.add(m); A.uniShotMesh = m; } }
 }
 function uniCannonStep(){
   const r = uniCannonRoom(); if (!r || !r.propAtW) return;
   const s = A.uniShot;
   if (s){ s.t++; s.fuse--;
-    if (s.fuse <= 1){ A.uniShot = null; const [x, y] = s.t >= s.T ? s.to : s.from;
+    if (s.fuse <= 1){ A.uniShot = null; const [x, y] = s.t >= s.T ? s.to : s.from; if (A.gradCam && A.gradCam.landAt == null) A.gradCam.landAt = A.clock || 0;
       if (A.uniShotMesh){ fxRoot.remove(A.uniShotMesh); A.uniShotMesh = null; }
       uniBangFx(x, y, false); A.uniReload = 0;
       if (s.kind === 'hit'){ const tg = at(...r.targetAtW); if (tg){ tg.hit = 30; S.gridDirty = true; } uniCanSay('hit'); } else uniCanSay('flop');
@@ -29551,14 +29565,14 @@ const UNI_ROOMS = [
     keepGhost:true, ghostAll:true, slotName:true, ghostNear:true, faceAt:[5, 3], facePitch:-.3, floorExt:[-1, 11, -1, 13],
     teaches:['NOTE','TNT','SLIME'], uses:['DELAY','PISTON','SOURCE+FLOW','REPEATER','PULSE'], step:{NOTE:['guided','fix','alone'], TNT:['guided','fix','alone'], SLIME:['guided','fix','alone']}, understand:['diagnose'],   // the learning gate (test-concepts.js): R1 guided, R2 fix (diagnose Barold's blocks), R3 alone
     grad:{lanes:[
-      {fire:[3, 0], bell:[8, 0], prop:[2, 3], proj:[4, 3], target:[9, 3], slime:[6, 4], hat:[7, 4], stand:[7, 5], cam:[5, 9]},      // lane A: the practice machine
-      {fire:[7, 7], bell:[1, 7], prop:[8, 10], proj:[6, 10], target:[1, 10], slime:[4, 11], hat:[3, 11], stand:[3, 12], cam:[5, 3]}   // lane B: the real one
+      {fire:[3, 0], bell:[8, 0], prop:[2, 3], proj:[4, 3], target:[9, 3], slime:[6, 4], hat:[7, 4], stand:[7, 5], cam:[5, 9], me:[11, 2]},      // lane A: the practice machine
+      {fire:[7, 7], bell:[1, 7], prop:[8, 10], proj:[6, 10], target:[1, 10], slime:[4, 11], hat:[3, 11], stand:[3, 12], cam:[5, 3], me:[11, 9]}   // lane B: the real one
     ], rounds:['guided', 'fix', 'alone']},
     lectern:[0, 14], out:[],
     fixed:[K('button', 3, 0, {label:'GRADUATE!', look:'big'}), D(2, 0), D(2, 1), D(2, 2), K('uwater', 1, 3), K('uwater', 3, 3), K('tnt', 4, 3, {proj:true}), D(4, 0), K('repeater', 4, 1, {dir:2, delay:2}), D(4, 2), K('utarget', 9, 3),
       D(5, 0), D(6, 0), D(7, 0), D(6, 1), D(6, 2), K('piston', 6, 3, {dir:2}), K('stone', 7, 4, {mov:true, fly:true, gradHat:true, label:'HAT'}),
       K('button', 7, 7, {label:'GRADUATE!', look:'big'}), D(8, 7), D(8, 8), D(8, 9), K('uwater', 9, 10), K('uwater', 7, 10), K('tnt', 6, 10, {proj:true}), D(6, 7), K('repeater', 6, 8, {dir:2, delay:2}), D(6, 9), K('utarget', 1, 10),
-      D(5, 7), D(4, 7), D(3, 7), D(2, 7), D(4, 8), D(4, 9), K('piston', 4, 10, {dir:2}), K('stone', 3, 11, {mov:true, fly:true, gradHat:true, label:'HAT'})],
+      D(5, 7), D(4, 7), D(3, 7), D(2, 7), D(4, 8), D(4, 9), K('piston', 4, 10, {dir:2}), K('stone', 3, 11, {mov:true, fly:true, gradHat:true, gradReal:true, label:'HAT'})],
     why:[{who:'Headmonkey', say:'This is a NOTE BLOCK. Give it power, and it plays a note. Listen!', at:[8, 0]},   // (PLACEHOLDER, uni511.why.1: reuses uni502.why.1)
       {who:'Headmonkey', say:'The back TNT sits in WATER, so its bang only PUSHES. Out flies the FRONT TNT, already FIZZING: BOOM, confetti!', at:[2, 3]},   // (PLACEHOLDER, uni511.why.2: reuses uni507.why.2)
       {who:'Headmonkey', say:'This is a SLIME BLOCK. It\'s STICKY. The piston pushes the slime, and the hat stuck to it rides along!', at:[6, 4]}],   // (PLACEHOLDER, uni511.why.3: reuses uni510.why.1)
@@ -29675,7 +29689,13 @@ function uniDemoTune(r, p, k){ const [x, y] = apeP(r, p), c = at(x, y); if (!c |
 const UNI_SIG_T = new Set(['dust', 'torch', 'repeater', 'piston', 'spiston', 'observer', 'note', 'stone', 'plate', 'lever', 'button', 'glass', 'lamp', 'slime', 'soulsand', 'magma']);
 function uniSig(r){ const b = r.box; let s = ''; for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++){ const c = at(x, y); if (c && !c.locked && UNI_SIG_T.has(c.t) && !(c.t === 'stone' && c.moved)) s += x + ',' + y + c.t + (c.dir || 0) + '/' + (c.attach ?? -1) + '/' + (c.t === 'note' ? 0 : c.delay || 1) + ';'; } return s; }
 function uniCells(r, f){ const b = r.box, out = []; for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++){ const c = at(x, y); if (c && (!f || f(c))) out.push(c); } return out; }
+// (Act 5 labels: a room part's `label` (DOORBELL, SECRET BOOK, RESET, FIRE!) was never drawn by any renderer. Each wears its name as a name
+// tag, the way 511's hat and GRADUATE! button do (uniGradTags); 511's own are uniGradTags's. The words are the room's, unchanged; a part that already wears a recap name tag (504's book lever) is left alone)
+function uniLabelTags(r){ if (S.simulating || typeof spotTag !== 'function' || r.check === 'grad') return; const T = A.uniLabelTag || (A.uniLabelTag = {}), alive = () => !!(A.on && A.rt && A.rt.room === r);
+  (r.fixed || []).forEach(f => { const w = f.label || f.tag; if (!w) return; const k = r.id + ':' + f.x + ',' + f.y, c = at(f.x, f.y); if (!c) return; let t = T[k]; if (t && !SPOTTAG.list.includes(t)) t = T[k] = null;
+    if (!t && alive() && !SPOTTAG.list.some(q => q.kind === 'name' && q.cell && q.cell[0] === f.x && q.cell[1] === f.y)) T[k] = spotTag('name', String(w).toUpperCase(), {cell:[f.x, f.y], hgt:f.t === 'lever' ? 1.1 : RECAP_TAG_OUT.has(c.t) ? 1 : .8, alive}); }); }   // (round 5: a part's `tag` too, as Acts 1-4 draw theirs (recapTags' tag(): an upper-case name tag): 502's DING / DONG)
 function uniCheck(r, rt){
+  uniLabelTags(r);
   { const b = r.box; let snap = ''; for (let x = b.x0; x <= b.x1; x++) for (let y = b.y0; y <= b.y1; y++){ const c = at(x, y); if (c) snap += c.t[0] + x + ',' + y + (c.lit ? 1 : 0) + (c.on ? 1 : 0) + (c.out ? 1 : 0) + (c.timer > 0 ? 1 : 0) + '|'; } rt.stN = snap === rt.usnap ? (rt.stN || 0) + 1 : 0; rt.usnap = snap; }
   const steady = rt.stN >= 3, sig = uniSig(r);
   if (rt.usig !== undefined && sig !== rt.usig){ rt.sides = {}; rt.ph = 0; rt.last = null; rt.inSeen = false; rt.p0 = uniPicksIn(r); rt.m0 = uniMovesIn(r); rt.noisySaid = false; renderCard(); }
@@ -29814,15 +29834,36 @@ function uniGradNear(item, x, y, clicked){ const r = A.on && A.rt && A.rt.room; 
   return null; }
 // (s0052-s0055, "I never saw the whole machine work": the bell, the cannon and the hat are across the room from GRADUATE!. A press frames the
 // round's machine from above, as the classrooms' cutaways do (whyCam), until a moment after it has rung, fired and ridden; then the view is his)
-function uniGradCam(r, L2){ if (S.simulating || !inFP() || !L2.cam) return;
-  A.gradCam = {room:r, lane:L2, pos:null, look:null, k:A.gradCam ? A.gradCam.k : 0, t0:A.clock || 0, end:0, focus:null}; }
-// (fix round 3, a5w511-impatient4 s0011, s0022, s0033, "I never saw it fly, only confetti": one far view of the whole machine showed each
-// moving thing small. Now the view follows what moves, each big: first the bell and the hat riding on the slime (both at the press), then
-// the cannon while its back TNT fizzes, the front TNT's flight and its landing; a press that failed ends on the part that failed)
-function uniGradShotPts(W){ const L2 = W.lane, cp = (p, h) => { const v = cellPos(...p); v.y = floorAt(...p) + h; return v; };
-  if (W.focus) return [cp(W.focus, 0), cp(W.focus, 1.2), cp([W.focus[0] + 1, W.focus[1]], 0), cp([W.focus[0] - 1, W.focus[1]], 0)];
-  if (A.uniShot || (A.clock || 0) - W.t0 > 1800){ const a = cp(L2.proj, 0), b = cp(L2.target, 0); return [a, cp(L2.proj, 1), b, cp(L2.target, 1), new THREE.Vector3((a.x + b.x)/2, Math.max(a.y, b.y) + 4.2, (a.z + b.z)/2)]; }
-  return [cp(L2.bell, 0), cp(L2.bell, 1), cp(L2.slime, 0), cp(L2.hat, 1.2), cp(L2.stand, 0), cp(L2.stand, 1.2)]; }
+// (polish round, a5w511-impatient4 / a5x511-wanderer2: "the camera was too far", neither SAW the bell ring, the TNT fly or the hat ride: the
+// press is a CUTAWAY now, as the court's (mayaCut: letterbox, cuts, its line as a subtitle): each moving part close, in turn: the bell as it
+// rings (0-1.5 s), the hat riding on the slime (1.5-3 s: its ride is held back for its own shot, then glides), the cannon (fizz, flight,
+// landing). A press with a part missing or wrong shows that ONE part close, from the press to its line)
+// (round 5, a5y511-beeline5: "I waited 4 s and it was over", he saw the hat only: a tester's look comes ~3 s after his click, then one
+// after each wait. Each shot is held long enough for a look to land in it, in the order things HAPPEN: the bell first (0-3.5 s, it rings
+// again each second: it shakes, a big note pops, its DING), then the cannon from its fizz until a while after the front TNT has landed (its
+// flight is slower here, GRAD_FLY), then the hat, held back till its own shot, gliding home and held there)
+const GRAD_SHOT = {bell:3500, ring:900, land:2500, most:9000, ride:900, hold:2500}, GRAD_FLY = 20;
+function uniGradCam(r, L2, miss){ if (S.simulating || !inFP() || !L2.cam) return;
+  const d = [L2.stand[0] - L2.hat[0], L2.stand[1] - L2.hat[1]];
+  if (A.gradCam) uniGradCamEnd();
+  A.gradCam = {room:r, lane:L2, pos:null, look:null, t0:A.clock || 0, end:0, focus:miss ? L2[miss[2]].slice() : null, shot:null, cine:!CINE.on,
+    hold:miss ? null : {d, u:1, cells:[L2.stand, [L2.slime[0] + d[0], L2.slime[1] + d[1]]]}};
+  if (A.gradCam.cine) cineStart(); }
+function uniGradShotName(W){ const c = A.clock || 0, t = c - W.t0; if (W.focus) return 'focus'; if (t < GRAD_SHOT.bell) return 'bell';
+  if (W.hatAt == null && ((W.landAt != null && c >= W.landAt + GRAD_SHOT.land) || t >= GRAD_SHOT.most)) W.hatAt = c;
+  return W.hatAt == null ? 'cannon' : 'hat'; }
+// the bell's shot: it rings again every second or so (a DING, a big note popping up, the block shaking), so a look at any moment of it sees it ring
+function uniGradRing(W){ const L2 = W.lane, n = at(...L2.bell), g = cellGroups[L2.bell[1]*NX + L2.bell[0]], t = (A.clock || 0) - W.t0, on = uniGradShotName(W) === 'bell' && W.rang && n && n.t === 'note';
+  if (g){ const k = on && !reduceMotion ? Math.max(0, 1 - ((t % GRAD_SHOT.ring)/450)) : 0; g.rotation.z = Math.sin(t/38)*.16*k; g.rotation.x = Math.cos(t/45)*.08*k; W.shake = +k.toFixed(2); }
+  if (!on) return; const i = Math.floor(t/GRAD_SHOT.ring); if (i <= (W.rings ?? -1)) return; W.rings = i;
+  if (i){ const f = 185*Math.pow(2, ((n.delay || 1) - 1)/12); sfxCat = 'blocks'; tone(f, .5, 'triangle', .12); tone(f*2, .25, 'sine', .04); sfxCat = 'ambient'; }   // (the first DING is the press's own, uniPlay)
+  if (!reduceMotion && typeof fxRoot !== 'undefined'){ const s = new THREE.Sprite(new THREE.SpriteMaterial({map:uniNoteTex(), color:new THREE.Color(NOTE_HUE(n.delay || 1)), transparent:true, depthWrite:false})), p = cellPos(...L2.bell);
+    s.position.set(p.x, p.y + 1.2, p.z); s.scale.set(.9, .9, 1); s.raycast = () => {}; s.userData.gradNote = true; fxRoot.add(s); UNI_FLOAT.push({s, t:0}); } }
+function uniGradShotPts(W){ const L2 = W.lane, cp = (p, h) => { const v = cellPos(...p); v.y = floorAt(...p) + h; return v; }, n = uniGradShotName(W);
+  if (n === 'focus') return [cp(W.focus, 0), cp(W.focus, 1.2)];
+  if (n === 'cannon'){ const a = cp(L2.proj, 0), b = cp(L2.target, 0); return [a, cp(L2.proj, 1), b, cp(L2.target, 1), new THREE.Vector3((a.x + b.x)/2, Math.max(a.y, b.y) + 4.2, (a.z + b.z)/2)]; }
+  if (n === 'hat') return [cp(L2.hat, 0), cp(L2.hat, 1.2), cp(L2.stand, 0), cp(L2.stand, 1.2)];
+  return [cp(L2.bell, 0), cp(L2.bell, 1), cp(L2.bell, 1.8)]; }   // (and the note it pops: round 5)
 function uniGradFrameOf(W){ const pts = uniGradShotPts(W), c = pts.reduce((t, q) => t.add(q), new THREE.Vector3()).multiplyScalar(1/pts.length);
   const from = cellPos(...W.lane.cam);
   // (seen ACROSS its spread, not along it: the far end of a long line of parts is as near as the near end. The side is the machine's own
@@ -29835,14 +29876,23 @@ function uniGradFrameOf(W){ const pts = uniGradShotPts(W), c = pts.reduce((t, q)
   const b = W.room.box, lo = cellPos(b.x0 + 1, b.y0 + 1), hi = cellPos(b.x1 - 1, b.y1 - 1);
   const pos = new THREE.Vector3(Math.max(Math.min(lo.x, hi.x), Math.min(Math.max(lo.x, hi.x), c.x + hx*Math.cos(e)*d)), c.y + Math.sin(e)*d, Math.max(Math.min(lo.z, hi.z), Math.min(Math.max(lo.z, hi.z), c.z + hz*Math.cos(e)*d)));
   return {pos, look:c}; }
-// (the test's eye, test-room511 F9: each moving thing's place on the screen and its size there, in pixels a block is tall)
+// (the test's eye, test-room511 F9 / F15: each moving thing's place on the screen and its size there, in pixels a block is tall; the shot
+// up and how far the hat's ride still has to go, 1 held back .. 0 home)
 function uniGradSeen(L2){ camera.updateMatrixWorld(); const cr = canvas.getBoundingClientRect(), one = v => { const d = v.distanceTo(camera.position), q = v.clone().project(camera); return {on:Math.abs(q.x) < .92 && Math.abs(q.y) < .92 && q.z < 1, px:Math.round(cr.height/(2*d*Math.tan((camera.fov || FP_FOV)*Math.PI/360)))}; };
   const cp = p => { const v = cellPos(...p); v.y = floorAt(...p) + .5; return v; }, hc = [L2.stand, L2.hat].find(p => { const c = at(...p); return c && c.gradHat; }) || L2.hat;
-  return {bell:one(cp(L2.bell)), hat:one(cp(hc)), target:one(cp(L2.target)), fly:A.uniShot && A.uniShotMesh ? one(A.uniShotMesh.position.clone()) : null, cam:!!A.gradCam}; }
-function uniGradCamApply(s){ const W = A.gradCam; if (!W) return; if (!A.on || !A.rt || A.rt.room !== W.room || (A.clock || 0) - W.t0 > 20000){ A.gradCam = null; return; }
-  const out = W.end && (A.clock || 0) > W.end; W.k = Math.max(0, Math.min(1, W.k + (out ? -s : s)*2.2)); if (out && W.k <= 0){ A.gradCam = null; return; }
-  const F = uniGradFrameOf(W), m = W.pos ? 1 - Math.exp(-s*3.5) : 1; if (!W.pos){ W.pos = F.pos.clone(); W.look = F.look.clone(); } else { W.pos.lerp(F.pos, m); W.look.lerp(F.look, m); }
-  const k = W.k*W.k*(3 - 2*W.k); _wm.lookAt(W.pos, W.look, camera.up); _wq.setFromRotationMatrix(_wm); camera.position.lerp(W.pos, k); camera.quaternion.slerp(_wq, k); }
+  const W = A.gradCam, H = W && W.hold, hg = cellGroups[hc[1]*NX + hc[0]], hv = hg ? hg.position.clone().setY(floorAt(...hc) + .5) : cp(hc);
+  return {bell:one(cp(L2.bell)), hat:one(hv), target:one(cp(L2.target)), fly:A.uniShot && A.uniShotMesh ? one(A.uniShotMesh.position.clone()) : null, focus:W && W.focus ? one(cp(W.focus)) : null, cam:!!W, shotName:W ? uniGradShotName(W) : null, ride:H ? +H.u.toFixed(2) : null, cine:!!(W && W.cine && CINE.on), t:W ? (A.clock || 0) - W.t0 : null, rings:W ? (W.rings ?? -1) + 1 : 0, shake:W ? W.shake || 0 : 0,
+    notes:UNI_FLOAT.filter(f => f.s.userData.gradNote && f.s.material.opacity > .15).map(f => one(f.s.position.clone()).on).filter(Boolean).length, landAt:W && W.landAt != null ? W.landAt - W.t0 : null}; }
+// the hat's ride, held back for its own shot: the slime and the hat (already pushed) drawn a square back, then gliding home
+function uniGradHold(W, done){ const H = W.hold; if (!H) return; const t = (A.clock || 0) - W.t0; H.u = done ? 0 : W.hatAt == null ? 1 : Math.max(0, 1 - ((A.clock || 0) - W.hatAt)/GRAD_SHOT.ride);
+  H.cells.forEach(c => { const g = cellGroups[c[1]*NX + c[0]], o = at(...c); if (!g || !o) return; const p = cellPos(...c), q = cellPos(c[0] - H.d[0], c[1] - H.d[1]); g.position.set(p.x + (q.x - p.x)*H.u, p.y, p.z + (q.z - p.z)*H.u); });
+  if (!H.u) W.hold = null; }
+function uniGradCamEnd(){ const W = A.gradCam; if (!W) return; uniGradHold(W, true); { const g = cellGroups[W.lane.bell[1]*NX + W.lane.bell[0]]; if (g) g.rotation.set(0, 0, 0); } A.gradCam = null; if (W.cine && CINE.on){ cineEnd(); subtitle(null, ''); } }
+function uniGradCamApply(s){ const W = A.gradCam; if (!W) return; if (!A.on || !A.rt || A.rt.room !== W.room || (A.clock || 0) - W.t0 > 20000 || (W.end && (A.clock || 0) > W.end && (W.focus || (W.hatAt != null && (A.clock || 0) >= W.hatAt + GRAD_SHOT.ride + GRAD_SHOT.hold)))){ uniGradCamEnd(); return; }   // (a press that worked: not before the hat has ridden home in its own shot)
+  const n = uniGradShotName(W), F = uniGradFrameOf(W);
+  if (n !== W.shot || !W.pos){ W.shot = n; W.pos = F.pos.clone(); W.look = F.look.clone(); }   // (a cut, as a cutaway cuts: never a slow swing seen half way, s0011 "the view jumped up high")
+  else { const m = 1 - Math.exp(-s*3.5); W.pos.lerp(F.pos, m); W.look.lerp(F.look, m); }   // (within a shot it follows: the flight)
+  uniGradHold(W); uniGradRing(W); cineCamera(W.pos, W.look); }
 const UNI511_OTHER_BUTTON = 'Not that one! Press the GRADUATE! button that\'s flashing.';   // (PLACEHOLDER, uni511.otherButton: docs/reviews/word-requests/2026-12-15-grad-room.md)
 // (a5u511-beeline1 s0064-s0114: nine presses of the OTHER machine's GRADUATE! button, nothing said. The button of the machine that is not
 // this round's is refused, says so, and the round's own button flashes)
@@ -29851,9 +29901,10 @@ function uniGradOtherButton(c){ const r = A.on && A.rt && A.rt.room; if (!(c.t =
   sfx.nope(); flashCell(f, 3000); showToast(UNI511_OTHER_BUTTON); return true; }
 // (a5u511-beeline1 s0028-s0030, s0092: "I cannot find the hat", "no GRADUATE button anywhere": both carried a name in the room's list but
 // none was drawn. The round's hat and its GRADUATE! button wear their names (the room's own labels) as name tags, like the classrooms' parts)
+// (round 5, the labels helper: the HAT tag at 1.25 stood over the slime's green shape beside the hat, seen from the door: it stands higher)
 function uniGradTags(r, L2){ if (S.simulating || typeof spotTag !== 'function') return; const T = A.uniGradTag || (A.uniGradTag = {}), alive = () => !!(A.on && A.rt && A.rt.room === r && !A.solved.has(r.id));
   const hc = [L2.hat, L2.stand].find(p => { const c = at(...p); return c && c.gradHat; }) || L2.hat, hat = at(...hc), btn = at(...L2.fire);
-  [['hat', hc, (hat && hat.label) || 'HAT', 1.25], ['fire', L2.fire, (btn && btn.label) || 'GRADUATE!', .8]].forEach(([k, cell, text, hgt]) => {
+  [['hat', hc, (hat && hat.label) || 'HAT', 2.1], ['fire', L2.fire, (btn && btn.label) || 'GRADUATE!', .8]].forEach(([k, cell, text, hgt]) => {
     let t = T[k]; if (t && !SPOTTAG.list.includes(t)) t = T[k] = null;
     if (!t && alive()) t = T[k] = spotTag('name', text, {cell:cell.slice(), hgt, alive});
     if (t){ t.cell = cell.slice(); if (t.text !== text){ t.text = text; t.el.querySelector('span').textContent = text; } } }); }
@@ -29862,37 +29913,62 @@ function uniGradRound(r, k, fresh){
   r.propAtW = L2.prop; r.projAtW = L2.proj; r.targetAtW = L2.target; r.fireAtW = L2.fire;
   r.sol = r.grad.solW[k >= 2 ? 1 : 0]; r.keepGhost = k === 0; r.gradHand = false; r.gradOnly = null; if (fresh) A.uniGradTnt = false; r.goal = r.grad.goals[k] || r.grad.goals[0];
   if (rt){ rt.gT0 = null; rt.gHint = 0; rt.gYes = {}; rt.gGlow = {}; rt.gNext = 0; rt.said = null; rt.last = null; rt.gRound = k; }
-  uniGradButtons(r); if (!fresh) return;
+  uniGradButtons(r); uniGradOther(r, k); if (!fresh) return;
   uniCells(r, c => !c.locked && !c.home).forEach(c => setCell(c.x, c.y, null));   // his parts (wherever they were pushed) and Barold's blocks go
   uniPistonsBack(r);
   if (k === 1) r.grad.solW[0].forEach(q => { if (at(q.x, q.y)) return; const c = makeCell('stone', q.x, q.y, {}); c.gradWrong = true; setCell(q.x, q.y, c); });   // R2: Barold's plain blocks
+  // (polish round, a5x511-wanderer2 s0093-s0104: in R3 his TNT went at the PRACTICE machine's water five times, its back square as empty as
+  // the real one's. R3: the practice machine stands finished, its parts the room's (gold-edged, not his to take): its water square is full)
+  if (k >= 2) r.grad.solW[0].forEach(q => { if (at(q.x, q.y)) return; const c = makeCell(q.t, q.x, q.y, {locked:true}); if (q.t === 'tnt') c.prop = true; setCell(q.x, q.y, c); });
   if (!S.simulating) syncVisuals(); if (typeof renderCard === 'function') renderCard();
 }
+// (round 5, a5y511-beeline5 s0026-s0032: "two machines side by side look the same": in the fix round he took his note block to the REAL
+// machine's empty bell square, its wire's arrow pointing at it. Till its round the real machine stands finished, its parts the room's
+// (gold-edged, not his: as the practice one in round 3), so its squares are not ones to fill; its own round empties them)
+function uniGradOther(r, k){ const B = r.grad.solW[1]; let ch = false;
+  B.forEach(q => { const c = at(q.x, q.y); if (k < 2 && !A.solved.has(r.id) && !c){ const n = makeCell(q.t, q.x, q.y, {locked:true}); n.locked = true; n.gradShow = true; if (q.t === 'tnt') n.prop = true; setCell(q.x, q.y, n); ch = true; }
+    else if (k >= 2 && c && c.gradShow){ setCell(q.x, q.y, null); ch = true; } });
+  if (ch){ S.gridDirty = true; if (!S.simulating) syncVisuals(); } }
+// (round 5, s0026-s0032 and s0059-s0063: "a glow on the broken piece would help"): in the fix round each of Barold's plain blocks glows
+// (a gold box round it), so the machine to fix is the one with the glowing blocks; the glow goes when the block is broken
+function uniGradMarks(r, L2, k0){ const want = k0 === 1 && !A.solved.has(r.id) ? GRAD_PARTS.map(q => L2[q[2]]).filter(p => { const c = at(...p); return c && c.gradWrong; }) : [];
+  const MK = A.gradMarks || (A.gradMarks = new Map()), keys = new Set(want.map(p => p.join()));
+  MK.forEach((m, key) => { if (!keys.has(key) || !m.parent){ if (m.parent) m.parent.remove(m); MK.delete(key); } });
+  want.forEach(p => { if (MK.has(p.join())) return; const g = new THREE.Group(), mat = M.gradMark || (M.gradMark = new THREE.MeshBasicMaterial({color:0xffe14a, transparent:true, opacity:.4, depthWrite:false}));
+    const b = new THREE.Mesh(cbox(1.14, 1.14, 1.14), mat); b.position.y = .5; g.add(b, glow(M.glowGold, 2, .6)); const c = cellPos(...p); g.position.set(c.x, floorAt(...p), c.z);
+    g.traverse(o => { o.raycast = () => {}; }); g.userData.gradMark = p.slice(); decorRoot.add(g); MK.set(p.join(), g); });
+  if (MK.size && !reduceMotion) M.gradMark.opacity = .3 + .2*Math.abs(Math.sin((A.clock || 0)/300)); }
+// (polish round, LENGTH: a5x511-wanderer2 s0068-s0076 hunted "the back" for 9 actions; both walked from machine to machine. A round done, he
+// is carried to the next round's machine: beside it, the whole machine in view)
+function uniGradCarry(r){ if (S.simulating || !inFP()) return; const L2 = uniGradLane(r), me = L2.me; if (!me || at(...me)) return;
+  const c = cellPos(...me), ks = ['fire', 'bell', 'prop', 'target', 'slime', 'stand'], m = ks.reduce((t, k) => t.add(cellPos(...L2[k])), new THREE.Vector3()).multiplyScalar(1/ks.length);
+  stopMoving(); P.fling = null; P.x = c.x; P.z = c.z; P.y = c.y; P.yaw = Math.atan2(-(m.x - c.x), -(m.z - c.z)); P.pitch = -.3; }
 function uniGradMissing(r){ const L2 = uniGradLane(r); return GRAD_PARTS.find(([k, t, p]) => { const c = at(...L2[p]); return !(c && c.t === t); }) || null; }
 function uniGradCheck(r, rt, say){
   if (rt.gRound !== (A.uniGrad || 0)) uniGradRound(r, A.uniGrad || 0, false);
-  const L2 = uniGradLane(r), k0 = A.uniGrad || 0; uniGradButtons(r); uniGradTags(r, L2);
+  const L2 = uniGradLane(r), k0 = A.uniGrad || 0; uniGradButtons(r); uniGradTags(r, L2); uniGradMarks(r, L2, k0);
   // (a5v511-wobbly3 s0057: the next round's line was a bubble over Barold, across the room: in the talk box, after the round-done one)
-  if (rt.gNext && S.tick >= rt.gNext && !DLG.on){ rt.gNext = 0; const k1 = k0 + 1 === 1 && !UNI511_FIX_ROUND ? 2 : k0 + 1; uniGradRound(r, k1, true); dlgStart([[k1 === 1 ? GUIDE : r.host || GUIDE, k1 === 1 ? r.fixSay : r.aloneSay]]); return; }   // (PLACEHOLDER speakers: Barold says the fix line; the Headmonkey's line is uni511.r3.say)
+  if (rt.gNext && S.tick >= rt.gNext && !DLG.on && (!A.gradCam || S.tick >= rt.gNext + 25)){   /* (round 5: after the cutaway's hat shot; at most 2.5 s more: a test drive steps ticks only, its cutaway never runs) */ rt.gNext = 0; const k1 = k0 + 1 === 1 && !UNI511_FIX_ROUND ? 2 : k0 + 1; uniGradCamEnd(); uniGradRound(r, k1, true); uniGradCarry(r); dlgStart([[k1 === 1 ? GUIDE : r.host || GUIDE, k1 === 1 ? r.fixSay : r.aloneSay]]); return; }   // (PLACEHOLDER speakers: Barold says the fix line; the Headmonkey's line is uni511.r3.say)
   if (rt.gNext) return;
   { const pa = at(...L2.prop); if (pa && pa.t === 'tnt' && !pa.prop && !pa.locked) pa.prop = true; }   // his TNT in the water at the back IS the cannon's back TNT
   if (k0 === 1 && rt.gT0 == null){ rt.gGlow = rt.gGlow || {}; GRAD_PARTS.forEach(([k, t, p]) => { const e = !at(...L2[p]); if (e && !rt.gGlow[k]){ rt.gGlow[k] = true; flashCell(L2[p], 60000, true); } else if (!e) rt.gGlow[k] = false; }); }   // (the fix round: the square Barold's block leaves GLOWS until a part is in: a5v511-wobbly3 s0066-s0072, the pale "where it will go" box read as the target)
   if (k0 >= 1 && rt.gT0 == null){ rt.gYes = rt.gYes || {}; GRAD_PARTS.forEach(([k, t, p]) => { const c = at(...L2[p]), on = !!(c && c.t === t && !c.locked); if (on && !rt.gYes[k]){ rt.gYes[k] = true; sfx.row(); showToast(r.yes[k]); } else if (!on) rt.gYes[k] = false; }); }   // (a right part on a right square: Yes! at once, no shape needed)
   const b = at(...L2.fire), down = !!b && b.timer > 0;
-  if (down && !rt.gPrev && rt.gT0 == null){ rt.gT0 = S.tick; rt.gCanN = A.uniCan ? A.uniCan.n : 0; rt.gBell = false; uniGradCam(r, L2); }
+  if (down && !rt.gPrev && rt.gT0 == null){ rt.gT0 = S.tick; rt.gCanN = A.uniCan ? A.uniCan.n : 0; rt.gBell = false; uniGradCam(r, L2, rt.gMiss); }
+  if (!down && rt.gT0 == null) rt.gMiss = uniGradMissing(r) || null;   // (what is missing BEFORE the press: on its tick the piston has already pushed the slime off its square)
   rt.gPrev = down; if (rt.gT0 == null) return;
-  { const n = at(...L2.bell); if (n && n.t === 'note' && n.playedAt >= rt.gT0 - 2) rt.gBell = true; }
+  { const n = at(...L2.bell); if (n && n.t === 'note' && n.playedAt >= rt.gT0 - 2){ rt.gBell = true; if (A.gradCam) A.gradCam.rang = true; } }
   const can = A.uniCan && A.uniCan.n !== rt.gCanN ? A.uniCan.k : null, age = S.tick - rt.gT0;
   if (age < 25 || (!can && age < 90) || A.uniShot) return;
   rt.gT0 = null;
   const h = at(...L2.stand), hatOk = !!(h && h.home), bellOk = rt.gBell, canOk = can === 'hit';
-  if (A.gradCam) A.gradCam.end = (A.clock || 0) + (bellOk && canOk && hatOk ? 4000 : 2500);
+  if (A.gradCam) A.gradCam.end = (A.clock || 0) + (bellOk && canOk && hatOk ? 4000 : 1);   // (a press that failed: its part was close from the press on; the cutaway ends as his line comes: the talk box is not drawn in a cutaway)
   if (A.gradCam && !(bellOk && canOk && hatOk)) A.gradCam.focus = (!bellOk ? L2.bell : !canOk ? L2.prop : L2.slime).slice();   // (fix round 3: the view ends on the part that failed)   // (the view stays on the machine a moment after: what rang, flew and rode, or the square that flashes)
   if (bellOk && canOk && hatOk){ sfx.row(); if (!S.simulating && typeof burst === 'function') burst(cellPos(...L2.target).setY(floorAt(...L2.target) + 1.5), 0xffe14a, 30);
     if (k0 >= 2){ mayaPass(r, rt); return; }
     // (a5v511-wobbly3 s0053-s0055: the practice round passed and he saw nothing: "nobody said well done", he found a tick in the More
     // panel. A round done is the classrooms' solved moment: the chime, the confetti, and its line in the talk box)
-    if (!S.simulating){ sfx.chime(); confetti(); } dlgStart([[r.host || GUIDE, k0 === 1 && r.fixMiniSay ? r.fixMiniSay : r.miniSay]]); rt.gNext = S.tick + 40; return; }   // (fix round 3, a5w511-impatient4 s0062: the fix round's done line said 'practice' again: its own line)
+    if (!S.simulating){ sfx.chime(); confetti(); } { const line = k0 === 1 && r.fixMiniSay ? r.fixMiniSay : r.miniSay; if (A.gradCam && A.gradCam.cine && CINE.on){ subtitle(r.host || GUIDE, line); feed('say', line); } else dlgStart([[r.host || GUIDE, line]]); } rt.gNext = S.tick + 40; return; }   // (polish round, LENGTH: in the cutaway the round's line is its subtitle, as the court's: one box fewer to tap between rounds)   // (fix round 3, a5w511-impatient4 s0062: the fix round's done line said 'practice' again: its own line)
   const k = !bellOk ? 'noBell' : !canOk ? (can && r[can] ? can : 'frontOnly') : 'noHat', at2 = !bellOk ? L2.bell : !canOk ? L2.prop : L2.slime;
   rt.last = k; rt.said = null; say(k, 10000); flashCell(at2, 3000); renderCard();
 }
@@ -30043,7 +30119,7 @@ function buildUni(save){
   { const st = uniRoom(UNI_STAR), pv = ROOMS[ROOMS.indexOf(st) - 1]; (st.exitCells || []).forEach(([x, y]) => { const d = at(x, y); if (d && d.t === 'door'){ d.uniGate = pv.id; d.latched = A.solved.has(pv.id) || A.solved.has(st.id); } }); }   // the star tower: up the grand stair from the north gallery too (it opens with its bridge door)
   [UNI_TOP.door, UNI_TOP.side].forEach(dd => { const vert = dd[0] === UNI_TOP.x0 || dd[0] === UNI_TOP.x1; doorSpan(dd, UNI_TOP).forEach(([x, y]) => { const d = makeCell('door', x, y, {locked:true, dir:vert ? 1 : 0}); d.uniGate = UNI_LAST; d.latched = A.solved.has(UNI_LAST); setCell(x, y, d); }); });
   // the fittings remember what they are (a demo part, a block that can move, the hidden door, which book)
-  UNI_ROOMS.forEach(r => r.fixed.forEach(f => { const c = at(f.x, f.y); if (!c || c.t !== f.t) return; ['demo', 'mov', 'hidden', 'pp', 'book', 'patch', 'prop', 'proj', 'fly', 'home'].forEach(k => { if (f[k] !== undefined) c[k] = f[k]; }); if (f.t === 'note'){ c.delay = f.delay || 1; const k2 = f.x + ',' + f.y; if (A.uniPitch && A.uniPitch[k2]) c.delay = A.uniPitch[k2]; } }));
+  UNI_ROOMS.forEach(r => r.fixed.forEach(f => { const c = at(f.x, f.y); if (!c || c.t !== f.t) return; ['demo', 'mov', 'hidden', 'pp', 'book', 'patch', 'prop', 'proj', 'fly', 'home', 'gradHat', 'gradReal'].forEach(k => { if (f[k] !== undefined) c[k] = f[k]; }); if (f.t === 'note'){ c.delay = f.delay || 1; const k2 = f.x + ',' + f.y; if (A.uniPitch && A.uniPitch[k2]) c.delay = A.uniPitch[k2]; } }));
   { const [x, y] = [UNI_LIB.door[0], UNI_LIB.door[1] - 6]; setCell(x, y, makeCell('lectern', x, y, {locked:true, book:'all'})); }   // the library's lectern: every picture book
   for (const c of S.grid) if (c && UNI_PISTON.has(c.t)) c.on = false;   // pistons start pulled in (their heads aren't saved); powered ones push straight out again
   for (const c of S.grid) if (c && c.t === 'note') c.prevLit = true;    // no burst of notes on loading
@@ -30494,6 +30570,16 @@ function uniRoomDecor(r){
     if (!look.open){ const px = x - nx*.38, py = y - ny*.38; Bx(.14, .5, .14, U.iron, px, e + 2.4, py); fireAdd(g, px - NX/2 + .5, e + 2.86, py - NY/2 + .5, .4); } } }
   if ((UNI_SHAPE[r.id] || {}).out) uniFence(g, r, e);
   // the dungeon: soot on the floor, chains hanging down
+  // ---- 511, the Graduation Machine (polish round, a5x511-wanderer2): both cannons' back squares lie IN their water (the TNT's place reads as
+  // water, s0093-s0104); the REAL machine stands apart at a glance: a red carpet with a gold edge, two tall red banners, its hat stand gold
+  if (r.grad && r.grad.lanesW){ const UM2 = uniMats(), B = r.grad.lanesW[1], ks = ['fire', 'bell', 'prop', 'proj', 'target', 'slime', 'hat', 'stand'];
+    r.grad.lanesW.forEach(l => Bx(1, .1, 1, UM2.water, l.prop[0], e + .03, l.prop[1]));
+    const xs = ks.map(k => B[k][0]), ys = ks.map(k => B[k][1]), x0 = Math.min(...xs) - .75, x1 = Math.max(...xs) + .75, y0 = Math.min(...ys) - .75, y1 = Math.max(...ys) + .75, mx = (x0 + x1)/2, my = (y0 + y1)/2;
+    [[x1 - x0 + .5, .5, mx, y0], [x1 - x0 + .5, .5, mx, y1], [.5, y1 - y0 + .5, x0, my], [.5, y1 - y0 + .5, x1, my]].forEach(([w, d, x, y], i) => { Bx(w, .03, d, U.red, x, e + .015, y); Bx(i < 2 ? w : .12, .035, i < 2 ? .12 : d, U.gold, x, e + .017, y); });
+    const far = Math.abs(y0 - r.grad.lanesW[0].fire[1]) > Math.abs(y1 - r.grad.lanesW[0].fire[1]) ? y0 : y1;
+    [x0 - 1, x1 + 1].forEach(x => { Bx(.14, 4.2, .14, U.gold, x, e + 2.1, far);   /* (round 5: a square out past the carpet's corners: at the corner the left pole stood in the line from the door to board511, test-sign-sight) */ Bx(.9, 2.2, .06, U.red, x, e + 3, far); Bx(1, .14, .14, U.gold, x, e + 4.15, far); Bx(.3, .3, .1, U.gold, x, e + 3.1, far); });
+    Bx(1.1, .06, 1.1, U.gold, B.stand[0], e + .03, B.stand[1]);
+    r.grad.realLook = {carpet:true, banners:2, water:r.grad.lanesW.map(l => l.prop.slice())}; }
   if (look.dark) for (let k = 0; k < 8; k++){ const x = b.x0 + 2 + Math.floor(whash(k, b.y0, 1)*(b.x1 - b.x0 - 3)), y = b.y0 + 2 + Math.floor(whash(k, b.x0, 2)*(b.y1 - b.y0 - 3)); if (!taken.has(key(x, y))) Bx(1.2, .02, 1.2, U.black, x, e + .01, y); if (k < 4) Bx(.08, 4, .08, U.iron, x, lid - 2.2, y); }
   uniMerge(g);
 }
@@ -30632,7 +30718,7 @@ function uniFrame(dt){
   if (A.solved.has(UNI_LAST) && !A.uniDone && !A.uniFinale && !DLG.on && !CINE.on){ const [px, py] = cellAtWorld(P.x, P.z); if (px > UNI_TOP.x0 && px < UNI_TOP.x1 && py > UNI_TOP.y0 && py < UNI_TOP.y1 - 1) uniGallery(); }
 }
 function uniCineEnd(){ if (!A.uniCine) return; A.uniCine = null; cineEnd(); subtitle(null, ''); if (A.uniShip) A.uniShip.position.y = 0; }
-function uniSkip(){ if (A.uniCine){ uniCineEnd(); return true; } if (A.uniFinale && A.uniFinale.cine){ A.uniFinale.t = 1e9; return true; } return false; }
+function uniSkip(){ if (A.uniCine){ uniCineEnd(); return true; } if (A.gradCam && A.gradCam.cine){ uniGradCamEnd(); return true; } if (A.uniFinale && A.uniFinale.cine){ A.uniFinale.t = 1e9; return true; } return false; }
 // in the classroom: the professor stands by the picture-book stand, just off the machine's floor where there's room
 function uniHostIn(r){
   const host = A.hosts && A.hosts[r.host], lec = r.fixed.find(f => f.t === 'lectern'); if (!host || !lec) return;
@@ -31070,14 +31156,15 @@ function uniExercise0(id){
   if (r.check === 'fly'){ const [sx, sy] = r.startAtW; stand(...entryOf(r)); if (!at(sx, sy)){ setCell(sx, sy, makeCell('stone', sx, sy, {})); syncVisuals(); } for (let i = 0; i < 20 && !A.solved.has(id); i++) st(10); return A.solved.has(id); }
   if (r.check === 'cannon'){ for (let i = 0; i < 80 && !uniCannonReady(r); i++) st(1); const b = at(...r.fireAtW); if (b){ b.timer = BUTTON_TICKS; } st(90); return A.solved.has(id); }
   if (r.check === 'grad'){ for (let g = 0; g < 4 && !A.solved.has(id); g++){ const k0 = A.uniGrad || 0; if (g > 0) uniGradPut(r); for (let i = 0; i < 40 && !at(...r.projAtW); i++) st(1);   // (511: press GRADUATE!; a round that passes, the test drive puts the next round's parts in)
-      const b = at(...r.fireAtW); if (b) b.timer = BUTTON_TICKS; st(130); if (A.solved.has(id)) break; if (DLG.on && !A.solved.has(id)){ dlgEnd(); st(50); } if ((A.uniGrad || 0) === k0) return false; }   // (the round-done line waits in the talk box: read, the next round starts)
+      const b = at(...r.fireAtW); if (b) b.timer = BUTTON_TICKS; st(160); if (A.solved.has(id)) break; if (DLG.on && !A.solved.has(id)){ dlgEnd(); st(50); } if ((A.uniGrad || 0) === k0) return false; }   // (the round-done line waits in the talk box: read, the next round starts)
     if (DLG.on) dlgEnd(); return A.solved.has(id); }
   return false;
 }
 // ---- test hooks (window.__game.uni) ----
 const UNI_TEST = {
+  labels(){ return UNI_ROOMS.flatMap(r => (r.fixed || []).filter(f => f.label || f.tag).map(f => ({room:r.id, text:String(f.label || f.tag).toUpperCase(), cell:[f.x, f.y]}))); },   // (test-uni-labels.js: every room part's label)
   grad(){ const r = uniRoom(511), rt = A.rt && A.rt.room === r ? A.rt : {}; if (!r) return null; const L2 = uniGradLane(r), c = p => { const q = at(...p); return q ? q.t + (q.locked ? '*' : '') + (q.gradWrong ? '!' : '') : null; };   // (511: the round, the lane's squares, the last press)
-    return {round:A.uniGrad || 0, lane:L2, lanes:r.grad.lanesW, sol:(r.sol || []).map(q => ({t:q.t, x:q.x, y:q.y})), keepGhost:!!r.keepGhost, hand:!!r.gradHand, at:{bell:c(L2.bell), prop:c(L2.prop), proj:c(L2.proj), slime:c(L2.slime), hat:c(L2.hat), stand:c(L2.stand), fire:c(L2.fire)}, last:rt.last || null, said:rt.said || null, can:A.uniCan || null, bell:!!rt.gBell, pressing:rt.gT0 != null, next:!!rt.gNext, goal:r.goal, rounds:UNI511_FIX_ROUND ? 3 : 2, cam:!!A.gradCam, shot:uniGradSeen(L2), view:['bell', 'target', 'stand', 'fire'].map(k => { const p = cellPos(...L2[k]); p.y = floorAt(...L2[k]) + .5; camera.updateMatrixWorld(); const q = p.project(camera); return Math.abs(q.x) < .9 && Math.abs(q.y) < .9 && q.z < 1; }), buttons:(() => { const b = r.box; let n = 0; for (let x = b.x0; x <= b.x1; x++) for (let y = b.y0; y <= b.y1; y++){ const c = at(x, y); if (c && c.t === 'button') n++; } return n; })(), dbg:{demo:!!rt.demo, own:(ownPowerIn(r) || {}).t || null, ldone:!!(L && L.done), kind:L && L.def && L.def.kind, rtRoom:A.rt && A.rt.room && A.rt.room.id, gRound:rt.gRound}}; },
+    return {round:A.uniGrad || 0, lane:L2, lanes:r.grad.lanesW, sol:(r.sol || []).map(q => ({t:q.t, x:q.x, y:q.y})), keepGhost:!!r.keepGhost, hand:!!r.gradHand, at:{bell:c(L2.bell), prop:c(L2.prop), proj:c(L2.proj), slime:c(L2.slime), hat:c(L2.hat), stand:c(L2.stand), fire:c(L2.fire)}, last:rt.last || null, said:rt.said || null, can:A.uniCan || null, bell:!!rt.gBell, pressing:rt.gT0 != null, next:!!rt.gNext, goal:r.goal, rounds:UNI511_FIX_ROUND ? 3 : 2, cam:!!A.gradCam, shot:uniGradSeen(L2), view:['bell', 'target', 'stand', 'fire'].map(k => { const p = cellPos(...L2[k]); p.y = floorAt(...L2[k]) + .5; camera.updateMatrixWorld(); const q = p.project(camera); return Math.abs(q.x) < .9 && Math.abs(q.y) < .9 && q.z < 1; }), realLook:r.grad.realLook || null, marks:[...(A.gradMarks || new Map()).values()].filter(m => m.parent).map(m => { const p = m.position.clone().setY(m.position.y + .5); camera.updateMatrixWorld(); const q = p.project(camera); return {cell:m.userData.gradMark, on:Math.abs(q.x) < .92 && Math.abs(q.y) < .92 && q.z < 1}; }), other:r.grad.lanesW[1] && ['bell', 'prop', 'slime'].map(k => c(r.grad.lanesW[1][k])), hatW:r.grad.lanesW.map(l => { const p = [l.hat, l.stand].find(q => { const c = at(...q); return c && c.gradHat; }), m = p && cellGroups[p[1]*NX + p[0]]; return m ? +new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).x.toFixed(2) : null; }), hatKey:r.grad.lanesW.map(l => { const p = [l.hat, l.stand].find(q => { const c = at(...q); return c && c.gradHat; }); return p ? vkey(at(...p)) : null; }), buttons:(() => { const b = r.box; let n = 0; for (let x = b.x0; x <= b.x1; x++) for (let y = b.y0; y <= b.y1; y++){ const c = at(x, y); if (c && c.t === 'button') n++; } return n; })(), dbg:{demo:!!rt.demo, own:(ownPowerIn(r) || {}).t || null, ldone:!!(L && L.done), kind:L && L.def && L.def.kind, rtRoom:A.rt && A.rt.room && A.rt.room.id, gRound:rt.gRound}}; },
   met(){ return !!A.uniMet; }, done(){ return !!A.uniDone; }, cine(){ return !!A.uniCine; }, finale(){ return A.uniFinale ? A.uniFinale.stage : null; }, beats(){ return [...(A.uniBeats || [])]; },
   headCell(){ return A.headmonkey ? cellAtWorld(A.headmonkey.position.x, A.headmonkey.position.z) : null; }, demo(){ return DLG.on && DLG.why ? DLG.why.id : 0; },
   room(id){ const r = uniRoom(id); return r && {id:r.id, check:r.check, naive2:r.naive2 || null, why:!!r.why, doorAt:r.doorAtW, leverAt:r.leverAtW, bellAt:r.bellAtW, gateAt:r.gateAtW, pen:r.penW, box:r.box, host:r.host, goal:r.goal, sign:UNI_SIGN[r.id]}; },
