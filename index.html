@@ -919,6 +919,10 @@ const ITEMS = [
   {id:'rubberball', name:'Rubber Ball', tip:'Give it power: a giant rubber ball goes BOMP, BOMP the way you faced. Anything it lands near goes BOING!'},
   {id:'coffin', name:'Gerald\'s Coffin', tip:'Give it power: the lid creaks open and Gerald the shy ghost floats out. BOO! (He means it nicely)'}
 ];
+// the child-facing name of ANY piece id: the bar's name, else the room-only parts' names (the words their "What does it do" lines already use: WHY.*,
+// OUT_WORD), else 'piece'. NEVER the internal id (a5z511-wobbly5 s0081: "Try another side. The room's uwater is there."). test-no-raw-ids guards it.
+const PART_WORD = {uwater:'Water', utarget:'Target', idoor:'Iron Door', pumpkin:'Pumpkin', stem:'Pumpkin Stalk', phead:'Piston', lectern:'Picture Book', door:'Door', gate:'Gate', bridge:'Bridge', dispenser:'Dispenser', water:'Water', glass:'Glass', steel:'Steel Block', socket:'Socket', goldfish:'Goldfish', fart:'Cushion', disco:'Disco Ball', gong:'Gong'};
+function partName(t){ const it = ITEMS.find(i => i.id === t); return it ? it.name : PART_WORD[t] || 'piece'; }
 
 /* ================= lessons ================= */
 const D = (x,y) => ({t:'dust', x, y});
@@ -3613,6 +3617,7 @@ function topAt(px, pz){
   { const rm = A.apeRailIn && A.act === APE_ACT && S.mode === 'adventure' ? A.apeRailIn[y*NX + x] : 0;   // a boardwalk's rail is a fence: you stay on the boards (forest fix round 13)
     if (rm){ const fx = px + NX/2 - x, fz = pz + NY/2 - y; if ((rm & 1 && fx > .86) || (rm & 4 && fx < .14) || (rm & 2 && fz > .86) || (rm & 8 && fz < .14)) return f + 9; } }
   if (S.noWalk && S.noWalk[y*NX + x]) return f + 9;   // the University: a slimes-only flap (you can't squeeze through)
+  if (ghostBlocks(x, y)) return f + 9;   // a green see-through shape is a place to put a block: you stand beside it, never in it
   const c = at(x,y), ut = S.upCol ? S.upCol[y*NX + x] : 0; if (!c) return f + ut;   // ut: blocks stacked here (free build)
   if (c.t === 'door') return f + ((c.lit || c.latched) ? 0 : 9);
   if (c.tall || c.t === 'idoor') return f + (c.t === 'idoor' && c.lit ? 0 : 9);   // the University: an iron door, or a block in a wall's gap (two blocks tall)
@@ -3623,6 +3628,11 @@ function topAt(px, pz){
   if (c.t === 'lever' && c.locked && A.on && A.act === APE_ACT && (roomOf(x, y) || {}).zone === 'inst') return f + 9;   // (forest fix round 5: an Institute test's lever is not stood on: forest-run5 stood on the SNEEZE lever, under the item bar, and lost it for seven steps)
   return f + Math.max(ut, SOLID.has(c.t) ? 1 : 0);
 }
+// a green shape of a whole block (a5z511-wobbly5 s0012 / s0022: he walked INTO it, the screen turned green and the item bar went): its square is
+// not walkable, unless he is already standing in it (a shape that comes up under his feet lets him walk out)
+function ghostBlocks(x, y){ if (!L || !L.ghosts || !L.ghosts.length || !inFP()) return false;
+  for (const gh of L.ghosts){ if (gh.x !== x || gh.y !== y || !SOLID.has(gh.t) || !gh.mesh || !gh.mesh.visible || ghostFilled(gh)) continue; const [cx, cy] = cellAtWorld(P.x, P.z); return !(cx === x && cy === y); }
+  return false; }
 function heightAt(px, pz){ let h = 0; for (const ox of [-RAD, RAD]) for (const oz of [-RAD, RAD]) h = Math.max(h, topAt(px+ox, pz+oz)); return h; }
 function playerOnCell(x, y){ if (!inFP() || P.y > floorAt(x, y) + .3) return false; const [cx, cy] = cellAtWorld(P.x, P.z); return cx === x && cy === y; }
 // a pressure plate goes down as soon as any part of your feet is on it, like Java (Tom, 11 Oct: it needed exact placement, the middle of
@@ -4558,19 +4568,19 @@ function place(item, x, y, clicked){
     { const ci = s0 && r.choice && p.t === s0.t && x === s0.x && y === s0.y && choiceIn(r); if (ci) choiceLift(r, ci, true); }   // (his piece moved from the other gate's shape onto this one)
     // (r.onlyOne, rides 306-307, a3r306-beeline1 s0002-s0036: his dust went down beside the running clock and stopped it. In a ride built
     // but for one piece, only that piece goes down in it, and only ON its green shape; anything else is refused and his piece is handed back)
-    if (s0 && r.onlyOne && p.t !== s0.t && !(x === s0.x && y === s0.y) && roomOf(x, y) === r){ sfx.nope(); if (!at(s0.x, s0.y)) flashCell([s0.x, s0.y], 3000); handOff(s0.t); const it = ITEMS.find(i => i.id === s0.t); showToast(ONLY_ONE_SAY(it ? it.name : s0.t)); return false; }
+    if (s0 && r.onlyOne && p.t !== s0.t && !(x === s0.x && y === s0.y) && roomOf(x, y) === r){ sfx.nope(); if (!at(s0.x, s0.y)) flashCell([s0.x, s0.y], 3000); handOff(s0.t); const it = ITEMS.find(i => i.id === s0.t); showToast(ONLY_ONE_SAY(partName(s0.t))); return false; }
     // (r.oneSpot, room 208, r208i-wobbly3 s0007-s0010: his one torch hung on a block face that was not the green shape, silently, and the
     // chart then gave no ticks for 23 actions. A room built but for ONE piece takes that piece only ON its see-through green shape)
     if (s0 && p.t === s0.t && !(x === s0.x && y === s0.y) && againBlind(r)){ againMissed(r, x, y); return false; }   // (r.again: a miss, never told off)
-    if (s0 && p.t === s0.t && !(x === s0.x && y === s0.y)){ sfx.nope(); flashCell([s0.x, s0.y], 3000); const it = ITEMS.find(i => i.id === p.t); showToast(CHART_WAITS_MISSED(it ? it.name : p.t)); return false; }
-    if (s0 && p.t !== s0.t && x === s0.x && y === s0.y && !s0.t.startsWith('air') && !(r.oneSpotAny || []).includes(p.t)){ sfx.nope(); flashCell([s0.x, s0.y], 3000); handOff(s0.t); const it = ITEMS.find(i => i.id === s0.t); showToast(ONESPOT_WRONG(it ? it.name : s0.t)); return false; }   // (x219d-impatient4 s0011-s0030: his dust went down ON the Repeater's green shape, then the Repeater could not go there and he did not see why: the shape takes only its own piece, and that piece is put in his hand)
+    if (s0 && p.t === s0.t && !(x === s0.x && y === s0.y)){ sfx.nope(); flashCell([s0.x, s0.y], 3000); const it = ITEMS.find(i => i.id === p.t); showToast(CHART_WAITS_MISSED(partName(p.t))); return false; }
+    if (s0 && p.t !== s0.t && x === s0.x && y === s0.y && !s0.t.startsWith('air') && !(r.oneSpotAny || []).includes(p.t)){ sfx.nope(); flashCell([s0.x, s0.y], 3000); handOff(s0.t); const it = ITEMS.find(i => i.id === s0.t); showToast(ONESPOT_WRONG(partName(s0.t))); return false; }   // (x219d-impatient4 s0011-s0030: his dust went down ON the Repeater's green shape, then the Repeater could not go there and he did not see why: the shape takes only its own piece, and that piece is put in his hand)
     if (s0 && p.t === 'repeater' && s0.t === 'repeater' && x === s0.x && y === s0.y){ p.dir = s0.dir; p.delay = s0.delay || 1; }   // (also in the r.again beat: WHERE from memory, not which way: a5r502m-beeline1 s0042-s0100 looped on 'wrong way' for 58 actions)
     if (s0 && p.t === s0.t && p.t !== 'repeater' && s0.dir !== undefined && x === s0.x && y === s0.y) p.dir = s0.dir;
     if (s0 && p.t === s0.t && s0.attach >= 0 && x === s0.x && y === s0.y){ const b = at(x + DIRS[s0.attach][0], y + DIRS[s0.attach][1]); if (b && SOLID.has(b.t)) p.attach = s0.attach; } }   // (the "alone" beat, 504: no green shape up, his torch still hangs as it did; WHERE is the question, not which face)   // (the Act 5 rebuilds, 503: a piston or an observer ON its green shape faces as the shape shows)   // (219, x219-beeline1 s0033-s0047: ON its green shape a repeater points and waits as the shape shows; which way it faces and its clicks are not the lesson)
   // (511, a5u511-beeline1 s0022-s0048: his slime went down ON the TNT's green shape, silently, and the round could not be told apart. In the
   // Graduation Machine a green shape takes only its own piece: another piece on it is refused, the shape flashes, and its piece is put in his hand)
   { const r = A.on && A.rt && A.rt.room, gw = r && r.check === 'grad' && !A.solved.has(r.id) && L && L.ghosts.find(g => g.keep && g.x === x && g.y === y && g.t !== p.t && g.mesh && g.mesh.visible);
-    if (gw){ sfx.nope(); flashCell([gw.x, gw.y], 3000); handOff(gw.t); const it = ITEMS.find(i => i.id === gw.t); showToast(ONESPOT_WRONG(it ? it.name : gw.t)); return false; } }
+    if (gw){ sfx.nope(); flashCell([gw.x, gw.y], 3000); handOff(gw.t); const it = ITEMS.find(i => i.id === gw.t); showToast(ONESPOT_WRONG(partName(gw.t))); return false; } }
   // (fix round 3, a5w511-impatient4 s0080-s0092: in the real machine's round his slime went down in front of the piston's face, silently,
   // and he never knew it was wrong. Round 3 is the act's 'alone' step: a part off its own square is the alone step's miss (againMissed's
   // words and way: back to his hand, and after two misses its square flashes)
@@ -4581,19 +4591,19 @@ function place(item, x, y, clicked){
     // (r.onGhost, 222 variant C: r222c-wobbly3 s0050-s0090 built "my own way" beside the ghosts and nothing joined: a piece of the answer's
     // kind is taken only ON its see-through green shape while one is up)
     { const kg = keep && keep.find(g => g.x === x && g.y === y && g.t === 'torch' && g.attach >= 0), b = kg && at(x + DIRS[kg.attach][0], y + DIRS[kg.attach][1]); if (b && SOLID.has(b.t)) p.attach = kg.attach; }   // (ON its shape, a torch hangs as the shape shows: r222D-wobbly3 s0042-s0044 stood it on the floor)
-    if (keep && keep.length && !keep.some(g => g.x === x && g.y === y)){ sfx.nope(); flashCell([keep[0].x, keep[0].y], 3000); const it = ITEMS.find(i => i.id === p.t); showToast(CHART_WAITS_MISSED(it ? it.name : p.t)); return false; }
+    if (keep && keep.length && !keep.some(g => g.x === x && g.y === y)){ sfx.nope(); flashCell([keep[0].x, keep[0].y], 3000); const it = ITEMS.find(i => i.id === p.t); showToast(CHART_WAITS_MISSED(partName(p.t))); return false; }
     // (r222t-beeline1 s0009-s0046: the shape up was a Stone Block's; his torch, with no torch shape up, went down silently on a dust square
     // and the room could not be finished. A piece of the answer's kind goes down only on a shape for it: while a shape for another piece is
     // up, it says which piece the shape wants)
     const any = r && r.onGhost && !A.solved.has(r.id) && L.ghosts.filter(g => g.keep && !(at(g.x, g.y) && at(g.x, g.y).t === g.t));
-    if (any && any.length && !(keep && keep.length) && r.sol.some(q => q.t === p.t)){ sfx.nope(); flashCell([any[0].x, any[0].y], 3000); const it = ITEMS.find(i => i.id === any[0].t); showToast(CHART_WAITS_GHOST(it ? it.name : any[0].t)); return false; } }
-  { const bent = legsWireBend(p); if (bent){ sfx.nope(); plogEvent('wrong'); flashCell([bent.x, bent.y], 3000); const it = ITEMS.find(i => i.id === p.t); showToast(`Not there! A ${(it ? it.name : p.t).toLowerCase()} there would pull ${bent.who}'s wire away from the Stone Block.`); return false; } }   // (script-pass 17, 81a5284; was PLACEHOLDER, Legs round 34: legsWireBend)
+    if (any && any.length && !(keep && keep.length) && r.sol.some(q => q.t === p.t)){ sfx.nope(); flashCell([any[0].x, any[0].y], 3000); const it = ITEMS.find(i => i.id === any[0].t); showToast(CHART_WAITS_GHOST(partName(any[0].t))); return false; } }
+  { const bent = legsWireBend(p); if (bent){ sfx.nope(); plogEvent('wrong'); flashCell([bent.x, bent.y], 3000); const it = ITEMS.find(i => i.id === p.t); showToast(`Not there! A ${partName(p.t).toLowerCase()} there would pull ${bent.who}'s wire away from the Stone Block.`); return false; } }   // (script-pass 17, 81a5284; was PLACEHOLDER, Legs round 34: legsWireBend)
   if (p.t === 'tnt' && !tntCapOK()) return false;   // at most 64 live TNT
   { const r = A.on && A.rt && A.rt.room, lim = r && r.only && r.only[p.t];
     // (Lane O, gate run #3 room 7: the hint's ghost of the ONE part is where the room takes it: put it ON the ghost and yours moves there)
     const was = lim === 1 && gh && gh.t === p.t && countIn(r, p.t) === 1 && (() => { const b = r.box; for (let x2 = b.x0; x2 <= b.x1; x2++) for (let y2 = b.y0; y2 <= b.y1; y2++){ const c2 = at(x2, y2); if (c2 && c2.t === p.t && !c2.locked) return c2; } return null; })();
     if (was){ if (ICONS[was.t] && inFP()){ const v = cellPos(was.x, was.y); v.y = floorAt(was.x, was.y) + .2; pickupFly({g:{position:v}, t:was.t}); } setCell(was.x, was.y, null); S.gridDirty = true; }
-    else if (lim && countIn(r, p.t) >= lim){ sfx.nope(); const it = ITEMS.find(i => i.id === p.t); showToast(`Only ${lim === 1 ? 'ONE' : lim} ${it ? it.name : p.t} in this room! Make ${lim === 1 ? 'it' : 'them'} do the whole job.`); return false; } }
+    else if (lim && countIn(r, p.t) >= lim){ sfx.nope(); const it = ITEMS.find(i => i.id === p.t); showToast(`Only ${lim === 1 ? 'ONE' : lim} ${partName(p.t)} in this room! Make ${lim === 1 ? 'it' : 'them'} do the whole job.`); return false; } }
   const c = makeCell(p.t, x, y, p);
   c.justPlaced = true;
   saveBuildSoon();
@@ -5338,7 +5348,7 @@ function oneSpotClick(cx, cy){ const r = A.rt && A.rt.room, s1 = r && !A.solved.
   swing(); placeSay(s1.t, spots[0][0].x, spots[0][0].y, null); syncVisuals(); return true; }
 function onGhostMiss(say){ const r = A.on && A.rt && A.rt.room; if (!r || !(r.onGhost || (r.oneSpot && r.keepGhost)) || A.solved.has(r.id) || !L || !L.ghosts || !ITEMS[sel]) return null;
   const up = L.ghosts.filter(g => g.keep && !(at(g.x, g.y) && at(g.x, g.y).t === g.t)); if (!up.length) return null;
-  const item = ITEMS[sel].id, mine = up.find(g => g.t === item), g0 = mine || up[0], nm = (ITEMS.find(i => i.id === g0.t) || {}).name || g0.t, T = item === 'torch' && onGhostTorchShape();
+  const item = ITEMS[sel].id, mine = up.find(g => g.t === item), g0 = mine || up[0], nm = partName(g0.t), T = item === 'torch' && onGhostTorchShape();
   if (say) flashCell(T ? [T.bx, T.by] : [g0.x, g0.y], 3000);
   return T ? ONGHOST_MISS_TORCH_F() : mine ? ONGHOST_MISS(nm) : ONGHOST_MISS_FIRST(nm); }
 const ONGHOST_MISS_TORCH_F = () => { const u = useWord(); return `Not there! ${u[0].toUpperCase() + u.slice(1)} the Stone Block with the green torch shape. Your torch hangs on it.`; };   /* (useWord: click / tap / press on the TV: the script session, 1 Dec) */   // (PLACEHOLDER, for the script session: key onGhost.miss.torch, docs/reviews/word-lists/requests-r222.md)
@@ -5378,7 +5388,7 @@ function ghostSnap(cx, cy, h){
     for (const gh of GH){ if (gh.t === item || !gh.mesh || !gh.mesh.visible || ghostFilled(gh) || item === 'pick') continue;
       const p = cellPos(gh.x, gh.y), y0 = floorAt(gh.x, gh.y); _gb.min.set(p.x - .5, y0 - .05, p.z - .5); _gb.max.set(p.x + .5, y0 + 1, p.z + .5);
       if (!_gr.intersectBox(_gb, _gv) || _gv.distanceTo(o) > Math.min(REACH + .5, hd + .05)) continue;
-      const k = ITEMS.findIndex(i => i.id === gh.t), nm = k >= 0 ? ITEMS[k].name : gh.t, own = at(gh.x, gh.y);
+      const k = ITEMS.findIndex(i => i.id === gh.t), nm = k >= 0 ? ITEMS[k].name : partName(gh.t), own = at(gh.x, gh.y);
       if (own && !own.locked && own.t !== gh.t && own.t !== 'dust'){ ghostWrongPiece(own, gh); return true; }   // (round 28: his own piece in the ghost's square first)
       // (round 28, quick pass legs-run29h, s0028 / s0044: the hand swapped from torch to stone by itself, and at s0044 he had meant the
       // torch for the square beside it: "The game keeps flipping my hand". Your hand stays as it is; the part the ghost wants glows on the bar)
@@ -5396,7 +5406,7 @@ function ghostSnap(cx, cy, h){
 // a piece of yours in a ghost's square, not the ghost's part (round 28, quick pass legs-run29h, s0027-s0035: his torch stood in the block's
 // ghost; seven clicks on the ghost said "Nothing there", "That's a TORCH, not a lever", "has dust"). It says to pick it up, and its square
 // glows. (PLACEHOLDER, Legs round 28: plain words for the script session)
-function ghostWrongPiece(c, gh){ const nm = k => { const it = ITEMS.find(i => i.id === k); return it ? it.name : k; }; sfx.nope(); flashCell([c.x, c.y], 4000);
+function ghostWrongPiece(c, gh){ const nm = partName; sfx.nope(); flashCell([c.x, c.y], 4000);
   showToast(legsRoom() && gh.t === 'stone' ? `Pick up your ${nm(c.t)} from the BLUE square. The Stone Block goes there.<br><small>${holdSay()}</small>` : legsRoom() && gh.t === 'torch' ? `Pick up your ${nm(c.t)}. The torch goes there: ON the Stone Block, by the LEGS LAMP.<br><small>${holdSay()}</small>` : `Pick up your ${nm(c.t)} from the glowing square. It's in the ghost's spot. Then put the ${nm(gh.t)} there.<br><small>${holdSay()}</small>`); }   // (the Legs, the block's square: PASTED round 32, script-pass 17, c1d8cb5; the torch's square: PLACEHOLDER, Legs round 32: the one-name rule)   // (script-pass 17, 334200d, pasted round 29: his piece in the ghost's square)
 // how far along the click's ray it meets a pale hint ghost still to fill (its square, up to its piece's height), or Infinity (round 28: a
 // clamp behind a ghost no longer takes a click on the ghost)
@@ -5419,7 +5429,7 @@ function noRoomWhy(item, x, y, blk){
   const ls = () => legsSideWord(item, blk);   // (round 34, the full tester's legs-run35 s0029 / s0035, BT5-BT6: "Try another side" twice, and which?)
   if (o && o.t === 'dust' && item === 'dust') showToast(dustSay(o));   // (dust on a dust: it is already there; say what that dust is doing, r9g 36)
   else if (o && o.t === 'dust' && !o.locked){ flashCell([x, y], 2600); showToast(`Your dust is in that square. ${hold} to pick it up. Then put the ${nm} there.`); }
-  else if (o){ const on = (ITEMS.find(i => i.id === o.t) || {}).name || recapName(o.t); flashCell([x, y], 2600);   // (round 29, legs-run30h s0025 / s0036: a dust click low on the lamp's and the block's front was for the square in front, where HIS torch stood; the words never said what)
+  else if (o){ const on = partName(o.t); flashCell([x, y], 2600);   // (round 29, legs-run30h s0025 / s0036: a dust click low on the lamp's and the block's front was for the square in front, where HIS torch stood; the words never said what)
     showToast(o.locked ? `Try another side. The room's ${on} is there.` + ls() : `Try another square. Your ${on} is already there.` + (item === 'torch' ? '' : ls())); }   // (script-pass 17, 35fd544, pasted round 30: say what is in the way)
   else showToast(`No room on that side: it's against the wall. Try another side.` + ls());
 }
@@ -13536,6 +13546,7 @@ function passableCell(x, y){
   if (!inb(x, y) || wallAt(x, y) || isPit(x, y) || isLava(x, y) || (S.noWalk && S.noWalk[y*NX + x]) || (S.boardKeep && S.boardKeep[y*NX + x])) return false;
   const c = at(x, y);
   if (isQuick(x, y) && !(c && c.t === 'bridge' && c.lit)) return false;
+  if (ghostBlocks(x, y)) return false;
   if (!c) return true;
   if (c.t === 'door') return !!(c.lit || c.latched);
   if (c.t === 'gate') return !!c.lit;
@@ -15445,7 +15456,7 @@ function roomSignText(r){
     return (T && T[r.id]) || '';
   } catch (e) { return ''; }
 }
-const recapName = t => ((ITEMS.find(i => i.id === t) || {}).name || t);
+const recapName = partName;   // (the child-facing name of a piece: never its internal id, a5z511-wobbly5 "The room's uwater is there")
 const recapOutWord = t => OUT_WORD[t] || ({firework:'firework', disco:'disco ball', gate:'gate', dispenser:(zooOf(A.rt && A.rt.room) || {words:{out:'banana machine'}}).words.out, bridge:'bridge', launcher:'Bounce Pad', note:'note block'})[t] || recapName(t).toLowerCase();
 const recapPl = (n, w) => n === 1 ? w : /s$/.test(w) ? w : w + 's';
 const recapIn = (r, x, y) => { const b = r.box; return x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1; };
@@ -19080,7 +19091,7 @@ function pickupsFrame(dt){
   A.pickups = A.pickups.filter(pk => { pk.g.position.y = pk.base + Math.sin(now*.004)*.12; pk.g.rotation.y += dt*.003;
     if (Math.hypot(pk.g.position.x - P.x, pk.g.position.z - P.z) > 1.4 && !(A.act === UNI_ACT && now - (pk.t0 || (pk.t0 = now)) > 2500)) return true;   // (the University: the classroom's new parts fly into the bar by themselves a moment after you come in. The Act 5 audit, a5r503 x2 and a5r506-wobbly5: "I had no piston", the floor pickup never found)
     A.found.add(pk.t); decorRoot.remove(pk.g); sfx.chest(); pickupFly(pk); burst(pk.g.position.clone(), 0xffd84a, 30); A.pickHalt = (A.clock || 0) + 1200; /* (you stop to take it: a held W doesn't carry you on out of the door, Novice opening run 7, s0124) */ refreshHotbar(); const k2 = ITEMS.findIndex(i => i.id === pk.t); if (k2 >= 0) select(k2); renderCard(); refreshRoomGoal(); advSaveSoon();
-    const it = ITEMS[k2] || {name:pk.t, tip:''}; showCard('NEW ITEM: ' + it.name + '!', `${imgHTML(ICONS[pk.t], 'style="width:64px;height:64px;image-rendering:pixelated;float:left;margin-right:10px"')}${it.tip}.<br><small>It's in your hotbar at the bottom of the screen.</small>`);
+    const it = ITEMS[k2] || {name:partName(pk.t), tip:''}; showCard('NEW ITEM: ' + it.name + '!', `${imgHTML(ICONS[pk.t], 'style="width:64px;height:64px;image-rendering:pixelated;float:left;margin-right:10px"')}${it.tip}.<br><small>It's in your hotbar at the bottom of the screen.</small>`);
     const hb = $('#hotbar'); if (hb){ hb.classList.remove('gift'); void hb.offsetWidth; hb.classList.add('gift'); }
     return false; });
 }
@@ -21621,7 +21632,7 @@ function checkBonus(r, rt){
   }
   if (!ok) return;
   if (b.badge){   // an ordinary bonus between the toys (Tom: toys every 3-4 rooms): a badge and a funny card, still saying why
-    A.bonus.add(r.id); sfx.chime(); confetti(); const why = bonusWhy(r, b, rt, id => (ITEMS.find(i => i.id === id) || {name:id}).name);
+    A.bonus.add(r.id); sfx.chime(); confetti(); const why = bonusWhy(r, b, rt, id => partName(id));
     monkeySay(`${why} BONUS: the ${b.badge} badge!`, 9000); showToast(`${why} BONUS: ${b.badge} badge!`);
     if (b.card) setTimeout(() => { if (A.on) showCard('BADGE: ' + b.badge, b.card); }, 1500);
     renderCard(); advSaveSoon(); return;
@@ -21630,7 +21641,7 @@ function checkBonus(r, rt){
   const it = ITEMS.find(i => i.id === b.reward);
   sfx.chime(); confetti(); if (b.reward === 'fart') setTimeout(() => sfx.fart(), 400);
   // say what he DID to earn it: a silent reward looks random
-  const toyNm = id => (ITEMS.find(i => i.id === id) || {name:id}).name, why = bonusWhy(r, b, rt, toyNm);
+  const toyNm = id => partName(id), why = bonusWhy(r, b, rt, toyNm);
   monkeySay(`${why} BONUS: your own ${it.name}! It works in every room now.`, 10000);
   showToast(`${why} BONUS: ${it.name}!`);
   refreshHotbar(); renderCard(); advSaveSoon();
@@ -23724,7 +23735,7 @@ function spotTagTap(cx, cy){
   if (t.kind === 'put'){ const gh = t.gh, k = ITEMS.findIndex(i => i.id === gh.t);
     { const cur = at(gh.x, gh.y); if (cur && !cur.locked && cur.t === 'dust' && gh.t !== 'dust' && ITEMS[sel].id === gh.t){ setCell(gh.x, gh.y, null); sfx.brk('dust'); }   // (his own dust under a block's ghost makes way, as a click on the ghost does: ghostSnap)
       else if (cur){ sfx.nope(); showToast('Something is already there. Pick it up first: ' + holdWord() + '.'); return true; } }
-    if (ITEMS[sel].id !== gh.t){ if (k >= 0 && visibleSlots().includes(k) && !bannedHere(gh.t)) select(k); else { sfx.nope(); showToast(`That needs a ${k >= 0 ? ITEMS[k].name : gh.t}.`); return true; } }
+    if (ITEMS[sel].id !== gh.t){ if (k >= 0 && visibleSlots().includes(k) && !bannedHere(gh.t)) select(k); else { sfx.nope(); showToast(`That needs a ${k >= 0 ? ITEMS[k].name : partName(gh.t)}.`); return true; } }
     const att = gh.attach ?? -1, blk = att >= 0 ? at(gh.x + DIRS[att][0], gh.y + DIRS[att][1]) : null;
     swing(); place(gh.t, gh.x, gh.y, blk); syncVisuals(); return true; }
   const sd = t.side3, tx = sd.x + DIRS[sd.d][0], ty = sd.y + DIRS[sd.d][1], blk = at(sd.x, sd.y), k = t.part ? ITEMS.findIndex(i => i.id === t.part) : -1;
@@ -26903,7 +26914,7 @@ function finaleLog(id, c){
 }
 function finaleGo(ids){
   SBX.finaleT = SBX.t; SBX.megaLog = [];
-  const names = ids.slice(0, 5).map(id => (ITEMS.find(i => i.id === id) || {name:id}).name);
+  const names = ids.slice(0, 5).map(id => partName(id));
   later(4, () => { if (!isFree()) return;
     try { musicCue('fanfare'); } catch (e) {} if (!reduceMotion) shake = 1.5;
     for (let i = 0; i < 10; i++) later(i*.35, () => { const x = 3 + Math.floor(Math.random()*(NX - 6)), y = 3 + Math.floor(Math.random()*(NY - 6)); sfx.firework(); launchFirework(cellPos(x, y)); });
@@ -28016,7 +28027,7 @@ function mayaCheck(r, rt){
   // the answer); the first number the board gets wrong, the host walks to his piece and names the gate he made (choiceWrong), never a tick)
   const ci = r.choice && choiceIn(r); if (ci && rt.ciSaid !== (rt.choiceTries || 0) + 1){ rt.ciSaid = (rt.choiceTries || 0) + 1; monkeySay(MAYA_RUN_HINT(r), 6000); }
   if (r.oneSpot && !ci && (r.sol || []).some(q => { const c = at(q.x, q.y); return !c || c.t !== q.t; })){ const tried = r.check === 'tally' ? mayaN(r) > 0 : [r.refAt, r.dawnAt, r.setAt].some(p => p && pressedAt(...p));
-    if (tried && !rt.waitSaid){ rt.waitSaid = true; const nm = (ITEMS.find(i => i.id === r.sol[0].t) || {}).name || r.sol[0].t; monkeySay(CHART_WAITS_GHOST(nm), 5000); }
+    if (tried && !rt.waitSaid){ rt.waitSaid = true; const nm = partName(r.sol[0].t); monkeySay(CHART_WAITS_GHOST(nm), 5000); }
     if (r.check === 'tally'){ const n0 = mayaN(r); if (n0 !== rt.lastN){ rt.lastN = n0; renderCard(); } }   // (16 Dec, a4m414-wobbly3 s3-6, CROSS: +1 pressed three times before his torch, the card still said 0: the count shows as it goes, no tick yet)
     rt.tsig = sig; rt.trow = {}; return; }   // (nothing counts yet, and his piece going in starts the count afresh, with no 'you changed the board')
   // (r.cupFix, 413, 14 Dec: a4b413-beeline1 s21-35, NOT PASSED: after the first green shape he laid each cup's dust on the cup's NEAR side,
@@ -29989,12 +30000,15 @@ function uniGradHint(r){   // the Hint ladder (R2 / R3; R1 has the room's own gr
   if (k0 === 0) return false;
   const n = rt.gHint = (rt.gHint || 0) + 1;
   // (the fix round: press 1 the job's words and its square glows; press 2 on, the part's green shape too: the ONE piece, as promised)
-  if (k0 === 1){ if (miss[0] === 'bell') uniGradWireShow(L2); flashCell(L2[miss[2]], 6000); hintLook(L2[miss[2]]); if (n >= 2){ r.keepGhost = true; r.gradOnly = miss[1]; } showCard('Hint', r.hints[miss[0]]); return true; }
+  if (k0 === 1){ if (miss[0] === 'bell') uniGradWireShow(L2); flashCell(L2[miss[2]], 6000); hintLook(L2[miss[2]]); if (n >= 2){ r.keepGhost = true; r.gradOnly = miss[1]; uniGradHand(miss[1]); } showCard('Hint', r.hints[miss[0]]); return true; }
   if (n === 1){ if (miss[0] === 'bell') uniGradWireShow(L2); showCard('Hint', r.hints[miss[0]]); return true; }
-  r.keepGhost = true; r.gradHand = true; showCard('Hint', r.handHint); return true;
+  r.keepGhost = true; r.gradHand = true; if (!uniGradMissAll(r).includes((ITEMS[sel] || {}).id)) uniGradHand(miss[1]); showCard('Hint', r.handHint); return true;
 }
-function uniGradPut(r){   // (the test drive: the round's parts put in as a child would, Barold's blocks out first)
-  (r.sol || []).forEach(q => { const c = at(q.x, q.y); if (c && c.t === q.t) return; if (c) setCell(q.x, q.y, null); setCell(q.x, q.y, makeCell(q.t, q.x, q.y, {})); }); syncVisuals(); }
+// (a5z511-wobbly5 s0095-s0118: the slime took 5 tries, Hint 1 was words and Hint 2 showed nothing because the piece in his hand was not the missing one: the second press shows the shape for the piece in his hand, and if that is not a piece still missing, the Hint puts the first missing piece there)
+function uniGradMissAll(r){ const L2 = uniGradLane(r); return GRAD_PARTS.filter(([k, t, p]) => { const c = at(...L2[p]); return !(c && c.t === t); }).map(q => q[1]); }
+function uniGradHand(t){ const i = ITEMS.findIndex(q => q.id === t); if (i >= 0 && ITEMS[sel] && ITEMS[sel].id !== t) select(i); }
+function uniGradPut(r, except){   // (the test drive: the round's parts put in as a child would, Barold's blocks out first; `except`: the one piece left out)
+  (r.sol || []).filter(q => q.t !== except).forEach(q => { const c = at(q.x, q.y); if (c && c.t === q.t) return; if (c) setCell(q.x, q.y, null); setCell(q.x, q.y, makeCell(q.t, q.x, q.y, {})); }); syncVisuals(); }
 function uniTrapReset(r, said){
   const m = A.uniMob; if (m && m.room === r){ m.i = 0; m.dir = 1; [m.x, m.y] = r.routeW[0]; m.t = 0; m.wait = 0; m.frozen = false; m.px = m.x; m.py = m.y; }
   const blk = uniCells(r, c => c.mov && c.hidden)[0], [kx, ky] = r.pocketAtW;
@@ -31163,6 +31177,8 @@ function uniExercise0(id){
 // ---- test hooks (window.__game.uni) ----
 const UNI_TEST = {
   labels(){ return UNI_ROOMS.flatMap(r => (r.fixed || []).filter(f => f.label || f.tag).map(f => ({room:r.id, text:String(f.label || f.tag).toUpperCase(), cell:[f.x, f.y]}))); },   // (test-uni-labels.js: every room part's label)
+  gradTo(k){ const r = uniRoom(511); if (!r || !A.rt || A.rt.room !== r) return false; uniGradRound(r, k, true); uniGradCarry(r); return true; },   // (the test drive: jump to round k, as the carry after a passed round does)
+  gradPut(except){ const r = uniRoom(511); if (!r) return false; uniGradPut(r, except); return true; },
   grad(){ const r = uniRoom(511), rt = A.rt && A.rt.room === r ? A.rt : {}; if (!r) return null; const L2 = uniGradLane(r), c = p => { const q = at(...p); return q ? q.t + (q.locked ? '*' : '') + (q.gradWrong ? '!' : '') : null; };   // (511: the round, the lane's squares, the last press)
     return {round:A.uniGrad || 0, lane:L2, lanes:r.grad.lanesW, sol:(r.sol || []).map(q => ({t:q.t, x:q.x, y:q.y})), keepGhost:!!r.keepGhost, hand:!!r.gradHand, at:{bell:c(L2.bell), prop:c(L2.prop), proj:c(L2.proj), slime:c(L2.slime), hat:c(L2.hat), stand:c(L2.stand), fire:c(L2.fire)}, last:rt.last || null, said:rt.said || null, can:A.uniCan || null, bell:!!rt.gBell, pressing:rt.gT0 != null, next:!!rt.gNext, goal:r.goal, rounds:UNI511_FIX_ROUND ? 3 : 2, cam:!!A.gradCam, shot:uniGradSeen(L2), view:['bell', 'target', 'stand', 'fire'].map(k => { const p = cellPos(...L2[k]); p.y = floorAt(...L2[k]) + .5; camera.updateMatrixWorld(); const q = p.project(camera); return Math.abs(q.x) < .9 && Math.abs(q.y) < .9 && q.z < 1; }), realLook:r.grad.realLook || null, marks:[...(A.gradMarks || new Map()).values()].filter(m => m.parent).map(m => { const p = m.position.clone().setY(m.position.y + .5); camera.updateMatrixWorld(); const q = p.project(camera); return {cell:m.userData.gradMark, on:Math.abs(q.x) < .92 && Math.abs(q.y) < .92 && q.z < 1}; }), other:r.grad.lanesW[1] && ['bell', 'prop', 'slime'].map(k => c(r.grad.lanesW[1][k])), hatW:r.grad.lanesW.map(l => { const p = [l.hat, l.stand].find(q => { const c = at(...q); return c && c.gradHat; }), m = p && cellGroups[p[1]*NX + p[0]]; return m ? +new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).x.toFixed(2) : null; }), hatKey:r.grad.lanesW.map(l => { const p = [l.hat, l.stand].find(q => { const c = at(...q); return c && c.gradHat; }); return p ? vkey(at(...p)) : null; }), buttons:(() => { const b = r.box; let n = 0; for (let x = b.x0; x <= b.x1; x++) for (let y = b.y0; y <= b.y1; y++){ const c = at(x, y); if (c && c.t === 'button') n++; } return n; })(), dbg:{demo:!!rt.demo, own:(ownPowerIn(r) || {}).t || null, ldone:!!(L && L.done), kind:L && L.def && L.def.kind, rtRoom:A.rt && A.rt.room && A.rt.room.id, gRound:rt.gRound}}; },
   met(){ return !!A.uniMet; }, done(){ return !!A.uniDone; }, cine(){ return !!A.uniCine; }, finale(){ return A.uniFinale ? A.uniFinale.stage : null; }, beats(){ return [...(A.uniBeats || [])]; },
@@ -31209,6 +31225,8 @@ window.goAct = goAct;
 // (tests only, round 14: a ray against every solid mesh, also those that switch picking off: the view's stonework checks)
 function rayAllSolid(rc, meshes){ const hits = []; meshes.forEach(q => (q.isInstancedMesh ? THREE.InstancedMesh : THREE.Mesh).prototype.raycast.call(q, rc, hits)); return hits.sort((p, q) => p.distance - q.distance); }
 window.__game = {
+  ghostBlocks(x, y){ return ghostBlocks(x, y); },   // (tests: a green shape's square is not walkable)
+  pieceNames(){ const ids = new Set([...ITEMS.map(i => i.id), ...UNI_PARTS, ...SOLID, ...Object.keys(PART_WORD)]); ids.delete('air'); ids.delete('pick'); return [...ids].map(t => ({t, name:partName(t), recap:recapName(t), item:ITEMS.some(i => i.id === t)})).concat([{t:'nosuchid', name:partName('nosuchid'), recap:recapName('nosuchid'), item:false}]); },   // (tests: test-room511-polish6, every id a cell can have has a name a child can read)
   boltsAt(){ return (A.bolts || []).map(b => [b.userData.x, b.userData.y]); },   // the squares the room's lightning bolts float over (tests: test-room220 check 5)
   // what is in the way from eye height over cell a to the floor of cell b (the first things a ray meets; tests: a square you must build on is in sight)
   sightTo(ax, ay, bx, by){ const p = cellPos(ax, ay); p.y = floorAt(ax, ay) + EYE; const q = cellPos(bx, by); q.y = floorAt(bx, by) + .08; const rc = new THREE.Raycaster(p, q.clone().sub(p).normalize(), 0, p.distanceTo(q) - .05);
