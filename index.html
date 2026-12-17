@@ -753,7 +753,7 @@ body:has(#touchPad:not([hidden])) #itemCard{ bottom:calc(274px + env(safe-area-i
 <div id="menu" class="overlay">
   <div class="menuInner">
     <div class="logo" role="heading" aria-level="1" aria-label="Sparks &amp; Bones">Sparks<b aria-hidden="true">&amp; <svg class="pxB" viewBox="0 0 5 7" shape-rendering="crispEdges"><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1z"/></svg>ones</b></div>
-    <div class="splash">Now with Boom Blocks!</div>
+    <div class="splash">Now with TNT!</div>
     <div class="tag">A redstone adventure. Find out how computers think.</div>
     <button class="btn red playBtn" id="btnPlay">New game</button>
     <div class="tag" id="slotNote" hidden></div>
@@ -866,7 +866,7 @@ const ITEMS = [
   {id:'torch', name:'Redstone Torch', tip:'ON, until its block gets power'},
   {id:'repeater', name:'Repeater', tip:'Points the way you look'},
   {id:'rblock', name:'Redstone Block', tip:'Always ON'},
-  {id:'tnt', name:'Boom Block', tip:'It\'s TNT! Give it power... BOOM!'},
+  {id:'tnt', name:'TNT', tip:'Give it power... BOOM!'},
   {id:'fart', name:'Whoopee Cushion', tip:'Give it power and listen'},
   {id:'plate', name:'Pressure Plate', tip:'Stand on it: power ON'},
   {id:'water', name:'Water Cannon', tip:'Give it power: SPLOOSH (it squirts the way you face)'},
@@ -883,7 +883,7 @@ const ITEMS = [
   {id:'lantern', name:'Lantern', tip:'Just light (not redstone). Put it anywhere that\'s too dark'},
   {id:'gunge', name:'Gunge Tank', tip:'Give it power: SPLURT! Green gunge on anyone nearby'},
   // the sandbox's own (Free build): blast-proof blocks and toys, won through the game (SANDBOX_UNLOCKS)
-  {id:'steel', name:'Steel Block', tip:'Blast-proof! Boom Blocks can\'t break it'},
+  {id:'steel', name:'Steel Block', tip:'Blast-proof! TNT can\'t break it'},
   {id:'rglass', name:'Blast-proof Glass', tip:'See-through AND blast-proof. Build a wall to watch the booms from behind'},
   {id:'monkeys', name:'Monkey Button', tip:'Tap it (or give it power): 5 capuchins come out to play!'},
   {id:'banana', name:'Banana', tip:'Throw it! Your helper monkey runs over and stands there (great on pressure plates)'},
@@ -5517,7 +5517,7 @@ const WHY = {
   torch:c => { const ea = effAttach(c); return ea < 0 ? `<b>Redstone torch</b> standing on the ground. It's always ON.` : `<b>Redstone torch</b> on a block: an INVERTER. When its block gets power, it switches OFF. No power? It's ON.<br>Its block ${nb(c, ea).powered ? '<b>has power</b>, so it is <b>OFF</b>' : '<b>has no power</b>, so it is <b>ON</b>'}.`; },
   repeater:c => `<b>Repeater</b>: gives weak power a fresh start at 15. It only sends power one way, where the arrow points. It points the way YOU look when you put it down. Tap it to make it slower.<br>Delay: <b>${c.delay}</b>.`,
   rblock:c => `<b>Redstone block</b>: always ON. Power that never stops.`,
-  tnt:c => `<b>Boom Block</b> (that's TNT!): give it power and run!`,
+  tnt:c => `<b>TNT</b>: give it power and run!`,
   fart:c => `<b>Whoopee cushion</b>: give it power and... you know.`,
   dispenser:c => { const z = zooAt(c.x, c.y); return `${z ? z.words.what : '<b>Banana dispenser</b>: like a Minecraft dispenser. Give it power and it fires bananas!'}<br>It is <b>${c.lit ? 'firing' : 'off'}</b>.`; },
   gate:c => `<b>Fence gate</b>: opens when it gets power, shuts when the power stops.<br>It is <b>${c.lit ? 'OPEN' : 'SHUT'}</b>.`,
@@ -6995,10 +6995,10 @@ const TEMPLE_ROOMS = [
   { id:8, ch:1, name:'The Great Golden Toilet', toiletExit:true, tntAt:[5,0], check:'boom', out:[[5,0]],   // the TNT sits right up against the toilet, so it's clear what it's for
     teaches:['SOURCE+FLOW'], uses:['INTO'], step:'alone', understand:['none-yet'],   // the learning gate (test-concepts.js)
     fixed:[],
-    goal:'Power the Boom Block by the toilet. KA-BOOM clears the door. A giant golden toilet is in the way!',
-    hello:'Who put a GIANT TOILET in the doorway?! There\'s a Boom Block right next to it... I wonder what happens if it gets power...',
-    hint:'Put down a lever, run dust from it to the Boom Block, then flip the lever. Maybe don\'t stand RIGHT next to it...',
-    win:'KA-BLOOOM! Power runs along the dust into the Boom Block. It\'s raining UNDERPANTS! Walk into the LADDER where the toilet was. Boom Blocks are yours!',
+    goal:'Power the TNT by the toilet. KA-BOOM clears the door. A giant golden toilet is in the way!',
+    hello:'Who put a GIANT TOILET in the doorway?! There\'s TNT right next to it... I wonder what happens if it gets power...',
+    hint:'Put down a lever, run dust from it to the TNT, then flip the lever. Maybe don\'t stand RIGHT next to it...',
+    win:'KA-BLOOOM! Power runs along the dust into the TNT. It\'s raining UNDERPANTS! Walk into the LADDER where the toilet was. TNT is yours!',
     mc:'Minecraft TNT explodes when it gets redstone power. Always wire it from far away!',
     unlock:['tnt'], sol:[K('lever',5,4),D(5,3),D(5,2),D(5,1)] },
   // ---------------- Chapter 2: THE INVERTER (a torch on a block: give the block power and the torch switches OFF) ----------------
@@ -15764,7 +15764,7 @@ function recapFor(r){
   const ck = r.check;
   if (ck === 'lit' || ck === 'boom' || ck === 'coop'){
     if (outs.length > 1 && litN) done.push(`${litN} of ${outs.length} ${recapPl(outs.length, ow)} ${litN === 1 ? 'is' : 'are'} ON.`);   // (20a keeps this one; "0 of 4" says nothing)
-    next = ck === 'boom' ? 'Get power to the Boom Block.' : litN && litN < outs.length ? `Now get power INTO the other ${recapPl(outs.length - litN, ow)}.` : `Get power INTO the ${outs.length > 1 ? recapPl(2, ow) : ow}.`;
+    next = ck === 'boom' ? 'Get power to the TNT.' : litN && litN < outs.length ? `Now get power INTO the other ${recapPl(outs.length - litN, ow)}.` : `Get power INTO the ${outs.length > 1 ? recapPl(2, ow) : ow}.`;
     if (r.need === 'plate' && !wrong) next += ' Then stand on the plate.';
   } else if (ck === 'pulse'){
     const n = Math.min(rt.pulses || 0, r.count); if (n) done.push(`${numWord(n)} ${n === 1 ? 'parp' : 'parps'} so far. ${numWord(r.count - n)} more!`);
@@ -21276,7 +21276,7 @@ function nearMisses(r){ if (!r || !r.endSparks) return []; const out = [], outs 
       out.push({c, o:[ox, oy]}); break; } }
   return out; }
 function nearMissOut(r){ const m = nearMisses(r)[0]; return m ? at(...m.o) : null; }
-const OUT_WORD = {door:'door', lamp:'lamp', fart:'cushion', tnt:'Boom Block', firework:'fireworks', idoor:'iron door'};   // (idoor: the Act 5 audit, a5r501: its tag read IDOOR, the part's code name)
+const OUT_WORD = {door:'door', lamp:'lamp', fart:'cushion', tnt:'TNT', firework:'fireworks', idoor:'iron door'};   // (idoor: the Act 5 audit, a5r501: its tag read IDOOR, the part's code name)
 // a wire so long its power ran out (it faded to 1, then 0): not a gap, just too far
 function ranOutIn(r){ const b = r.box; for (let x=b.x0;x<=b.x1;x++) for (let y=b.y0;y<=b.y1;y++){ const c = at(x, y); if (c && c.t === 'dust' && c.pw === 0 && [0,1,2,3].some(d => { const n = nb(c, d); return n && n.t === 'dust' && n.pw === 1; })) return true; } return false; }
 function shortcutAt(x, y){
@@ -24962,7 +24962,7 @@ const tntGrow = n => Math.min(TNT_GROW_MAX, Math.pow(TNT_GROW, Math.max(0, n - 1
 function tntLive(){ let n = 0; for (const c of S.grid) if (c && c.t === 'tnt') n++; return n + upCount('tnt'); }
 function tntCapOK(){
   if (tntLive() < TNT_LIVE_MAX) return true;
-  sfx.nope(); showToast(`That's ${TNT_LIVE_MAX} Boom Blocks! That's the most you can have at once. Blow some up first!`, true); return false;
+  sfx.nope(); showToast(`That's ${TNT_LIVE_MAX} TNT blocks! That's the most you can have at once. Blow some up first!`, true); return false;
 }
 // the middle of a block (layer z: 0 is the floor layer) in the world
 const voxWorld = (x, y, z) => { const p = cellPos(x, y); p.y += (z || 0) + .5; return p; };
@@ -25251,7 +25251,7 @@ function sbFrame(dt){
   syncUp();
 }
 // sandbox achievements (kept with the Puzzle Lab's progress)
-const SB_ACH = {destroyer:{name:'For I am become Steve, destroyer of worlds', how:'The skunk\'s stink covered EVERYTHING, and then... KA-BOOM. A giant green mushroom cloud!'}, sixtyfour:{name:'TN' + 'T'.repeat(63), how:TNT_ACH + ' Boom Blocks in ONE chain!'}, gasbang:{name:'Big Stinky Bang', how:'You made whoopee gas explode!'}, toilet:{name:'Space Toilet Pilot', how:'You rode the Space Toilet into the sky!'}, donkey:{name:'The Donkey Has Landed', how:'A Giant Stone Donkey fell out of the sky. As you do.'}, blasted:null};
+const SB_ACH = {destroyer:{name:'For I am become Steve, destroyer of worlds', how:'The skunk\'s stink covered EVERYTHING, and then... KA-BOOM. A giant green mushroom cloud!'}, sixtyfour:{name:'TN' + 'T'.repeat(63), how:TNT_ACH + ' TNT blocks in ONE chain!'}, gasbang:{name:'Big Stinky Bang', how:'You made whoopee gas explode!'}, toilet:{name:'Space Toilet Pilot', how:'You rode the Space Toilet into the sky!'}, donkey:{name:'The Donkey Has Landed', how:'A Giant Stone Donkey fell out of the sky. As you do.'}, blasted:null};
 function sbAchieve(id){ if (SB_ACH[id] && ach(id)) try { musicCue('fanfare'); } catch (e) {} }   // now in the save slot's achievements (a toast, not a card)
 
 // ---- the yard: free build happens in a walled build yard of its own (no floating bits of temple, nothing to walk through) ----
@@ -25413,7 +25413,7 @@ function megaKnown(g, sv){
 // ---- unlocks: free build starts with the basics and wins more through the temple; each one is told when it's won ----
 const SANDBOX_BASE = ['pick', 'dust', 'lever', 'button', 'lamp', 'stone', 'torch', 'repeater', 'rblock', 'plate', 'glass', 'lantern', 'steel', 'rglass'];
 const SANDBOX_UNLOCKS = [
-  {id:'ch1', room:8, items:['tnt', 'fart', 'confetti'], how:'Finish the Golden Toilet room', say:'Boom Blocks and Whoopee Cushions'},
+  {id:'ch1', room:8, items:['tnt', 'fart', 'confetti'], how:'Finish the Golden Toilet room', say:'TNT and Whoopee Cushions'},
   {id:'wing', room:12, items:['monkeys', 'banana', 'bananacannon', 'launcher', 'disco', 'bananabomb', 'groovitron', 'whoopeemine', 'chickencannon'], how:'Finish the monkey rooms', say:'the Monkey Button, Bananas for your helper monkey, the Banana Bomb, the Groovitron, Whoopee Mines and the Chicken Cannon'},
   {id:'ch2', room:19, items:['sheep', 'skunk', 'gunge', 'water', 'airhorn', 'bouncy', 'slimefountain'], how:'Finish the torch rooms (the crypt)', say:'the Redstone Sheep, the Skunk, the Bouncy Castle and the Slime Fountain'},
   {id:'ch3', room:25, items:['beacon', 'madcow', 'firework', 'gong', 'goldfish', 'granny', 'sheepstrike', 'ninjarope'], how:'Finish the power rooms (the sky rooms)', say:'the Homing Beacon (something VERY big comes down...), the Mad Cows, the MEGA ROBOT, Granny, the Sheep Strike and the Ninja Rope'},
@@ -25436,7 +25436,7 @@ function sbWelcome(){
   if (fresh.length) lines.push('<b>NEW:</b> ' + fresh.map(u => u.say).join('; ') + '!');
   const next = SANDBOX_UNLOCKS.find(u => !unlockHave(u, st)); if (next) lines.push(`<b>Coming next:</b> ${next.say}. (${next.how}.)`);
   if (unlockHave(SANDBOX_UNLOCKS[0], st)){
-    if (st.launched || st.solved.has(BIG_BANG_ROOM)){ if (!progress.sbBig){ progress.sbBig = 1; lines.push('<b>SECRET: the REALLY big bang!</b> Put a Whoopee Cushion on the same wire as your Boom Blocks, but make the cushion get its power a little LATER (put repeaters in front of it). The stinky gas goes BANG!'); } }
+    if (st.launched || st.solved.has(BIG_BANG_ROOM)){ if (!progress.sbBig){ progress.sbBig = 1; lines.push('<b>SECRET: the REALLY big bang!</b> Put a Whoopee Cushion on the same wire as your TNT, but make the cushion get its power a little LATER (put repeaters in front of it). The stinky gas goes BANG!'); } }
     else { const n = roomsUntil(BIG_BANG_ROOM, st); lines.push(`Finish ${n} more temple room${n === 1 ? '' : 's'} and you'll learn how to make a REALLY big explosion...`); }
   }
   fresh.forEach(u => progress.sbSeen.push(u.id)); saveProgress();
@@ -27048,7 +27048,7 @@ const MEGA_ACH = {
   bananacannon:['Banana Blizzard', 'So. Many. Bananas.'], banana:['Night Shift', 'He works best in the dark.'], sheep:['Flock Party', 'Baaa-ZZZT!'],
   goldfish:['GIGA ROBOT', 'It stayed BIG. Really, really big.'], launcher:['Double Bounce', 'Boing... BOING!'], spacetoilet:['Toilet in Orbit', 'You can see the whole world from up here!'],
   beacon:['Four Times the Donkey', 'The sky went dark. It was a donkey.'], bananabomb:['Banana Fireworks', 'Pop pop pop pop POP!'], madcow:['Colossal Cow', 'MOOOOOOOOOOOO.'],
-  groovitron:['World Disco', 'Even the sun is dancing.'], monkeys:['Monkey Mountain', 'Count them. Go on.'], goat:['MECHA GOAT', 'Boom Blocks bounce right off it!'],
+  groovitron:['World Disco', 'Even the sun is dancing.'], monkeys:['Monkey Mountain', 'Count them. Go on.'], goat:['MECHA GOAT', 'TNT bounces right off it!'],
   sheepstrike:['Woolly Weather', 'It\'s raining sheep!'], oldlady:['Granny Band', 'Ba-dum TSSS!'], ninjarope:['Long Swing', 'Wheeeeeeeee!'], teleporter:['Everybody Vanish!', 'Where did everyone go?'],
   holybanana:['Holy Banana', 'Aaaaaaah!'], chickencannon:['Chicken Storm', 'Bawk! Bawk! BAWK!'], whoopeemine:['Parp Choir', 'The whole field parps at once!'],
   bouncycastle:['Bouncy Palace', 'It\'s as big as the temple!'], slime:['Slime Geyser', 'Up, up and SPLAT!']
@@ -27089,11 +27089,11 @@ const ACH_LIST = [
   {id:'legend', cat:'clever', name:'Logic Legend', line:'The hardest Mega mode of all!', clue:'Unlock a toy\'s hardest Mega mode: a "Mega mode 2" with a combination lock.', icon:'trophy', near:c => c.solved.has(211)},   // the donkey's 4-lever combination lock (TOY_EGGS beacon, legend:true)
   {id:'finale', cat:'toys', name:'The Grand Finale', line:'Five Mega toys. ONE circuit. One BIG show!', clue:'A secret: ONE switch... FIVE Mega toys, one after another...', icon:'firework', near:() => megaGot().length >= 3},   // the finale egg (finaleLog)
   // ---- toys and Mega modes (free build)
-  {id:'sixtyfour', cat:'toys', name:'TN' + 'T'.repeat(63), line:'One T for every Boom Block!', clue:'Set off ' + TNT_ACH + ' Boom Blocks in ONE chain.', icon:'tnt', near:c => kitHas(c, 'tnt')},
+  {id:'sixtyfour', cat:'toys', name:'TN' + 'T'.repeat(63), line:'One T for every TNT block!', clue:'Set off ' + TNT_ACH + ' TNT blocks in ONE chain.', icon:'tnt', near:c => kitHas(c, 'tnt')},
   {id:'destroyer', cat:'toys', name:'For I am become Steve, destroyer of worlds', line:'The skunk\'s stink covered EVERYTHING. Then... KA-BOOM!', clue:'Skunk Mega mode... and then a spark.', icon:'skunk', when:() => megaLive('skunk'), near:c => kitHas(c, 'skunk')},
-  {id:'mega_tnt', cat:'toys', name:'Synchronised Swimming... I Mean Exploding', line:'Three piles. One BANG.', clue:'Wire three piles of Boom Blocks to go off at the SAME moment.', icon:'tnt', near:c => kitHas(c, 'tnt') && kitHas(c, 'repeater')},
-  {id:'gasbang', cat:'toys', name:'Big Stinky Bang', line:'Whoopee gas plus BOOM equals KA-PARP!', clue:'A whoopee cushion parps... then a Boom Block goes off right next to it.', icon:'fart', near:c => kitHas(c, 'fart')},
-  {id:'hideseek', cat:'toys', name:'Hide and Seek', line:'Can\'t touch me!', clue:'Watch a Boom Block go off from behind Blast-proof Glass.', icon:'rglass', near:c => kitHas(c, 'tnt')},
+  {id:'mega_tnt', cat:'toys', name:'Synchronised Swimming... I Mean Exploding', line:'Three piles. One BANG.', clue:'Wire three piles of TNT to go off at the SAME moment.', icon:'tnt', near:c => kitHas(c, 'tnt') && kitHas(c, 'repeater')},
+  {id:'gasbang', cat:'toys', name:'Big Stinky Bang', line:'Whoopee gas plus BOOM equals KA-PARP!', clue:'A whoopee cushion parps... then TNT goes off right next to it.', icon:'fart', near:c => kitHas(c, 'fart')},
+  {id:'hideseek', cat:'toys', name:'Hide and Seek', line:'Can\'t touch me!', clue:'Watch TNT go off from behind Blast-proof Glass.', icon:'rglass', near:c => kitHas(c, 'tnt')},
   {id:'toilet', cat:'toys', name:'Space Toilet Pilot', line:'WHOOOSH! Hold on to the seat!', clue:'Sit on the Space Toilet in Free Build and power it.', icon:'spacetoilet', near:c => kitHas(c, 'spacetoilet')},
   {id:'donkey', cat:'toys', name:'The Donkey Has Landed', line:'A Giant Stone Donkey fell out of the sky. As you do.', clue:'Power a Homing Beacon in Free Build.', icon:'beacon', when:() => ITEMS.some(i => i.id === 'beacon'), near:c => kitHas(c, 'beacon')},
   ...Object.keys(MEGA_ACH).filter(t => !megaOwnAch(t).length).map(t => ({id:'mega_' + t, cat:'toys', toy:t, name:MEGA_ACH[t][0], line:MEGA_ACH[t][1], icon:t, when:() => megaLive(t), near:c => kitHas(c, t)})),
