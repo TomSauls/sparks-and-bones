@@ -1090,6 +1090,7 @@ function setCell(x,y,c){ const old = S.grid[y*NX+x]; S.grid[y*NX+x] = c; S.gridD
 // (r.glowIn), a floor button the room gives is BIG and red, with a gold glow round it until its first press; Hint 1 points at it first)
 function bayBigButton(c){ if (!c || c.t !== 'button' || !c.locked || c.look || typeof A === 'undefined' || !A.on || A.act !== 1 || effAttach(c) >= 0) return false;
   const r = roomOf(c.x, c.y); return !!(r && r.ship && r.glowIn && (r.inputs || []).some(([x, y]) => x === c.x && y === c.y)); }
+const BAY_BTN = {post:.45};   // (bay 34 round 3: the standing button's post, floor to cap; its cap's top is at .08 + post + .3)
 function effAttach(c){ if (c.attach < 0) return -1; const b = nb(c, c.attach); return (b && b.t==='stone') ? c.attach : -1; }
 
 // strong power a component sends toward direction d (d = direction from c to the receiver)
@@ -2463,8 +2464,12 @@ function buildMesh(c, ghost){
       break; }
     case 'button': {
       if (c.look === 'big' && !ghost){ bigButtonMesh(c, g, add); break; }   // (the memory rides' reset: bigButtonMesh)
-      if (!ghost && bayBigButton(c)){ add(cbox(.86,.08,.86), M.cobble, 0, .04, 0); if (c.timer > 0) add(cbox(.56,.06,.56), M.hotOn, 0, .11, 0); else add(cbox(.62,.26,.62), M.bayBtn || (M.bayBtn = new THREE.MeshLambertMaterial({color:0xe0402a, emissive:0x5a1408})), 0, .21, 0);
-        if (!c.pressN) g.add(glow(M.glowGold, 2.4, .45)); break; }   // (release fix 2: bayBigButton)
+      // (bay 34 round 3, a1n34-beeline5 s2-7: a flat red slab on the floor, "I walked right over it". It STANDS UP: a stone post to your
+      // waist with a big red cap on top, the way a button in a machine looks; you bump into it, never walk over it (topAt). Pressed, the cap
+      // sinks into the post and glows)
+      if (!ghost && bayBigButton(c)){ add(cbox(.86,.08,.86), M.cobble, 0, .04, 0); add(cbox(.44,BAY_BTN.post,.44), M.stone, 0, .08 + BAY_BTN.post/2, 0); const top = .08 + BAY_BTN.post;
+        if (c.timer > 0) add(cbox(.56,.06,.56), M.hotOn, 0, top + .03, 0); else { add(cbox(.64,.24,.64), M.bayBtn || (M.bayBtn = new THREE.MeshLambertMaterial({color:0xe0402a, emissive:0x5a1408})), 0, top + .12, 0); add(cbox(.4,.06,.4), M.bayBtn, 0, top + .27, 0); }
+        if (!c.pressN) g.add(glow(M.glowGold, 2.4, top + .2)); break; }   // (release fix 2: bayBigButton)
       const w = wallMount(g, ghost ? c.attach : effAttach(c));
       wadd(w, cbox(.44,.06,.34), M.cobble, .03);
       if (c.timer > 0) wadd(w, cbox(.3,.05,.24), M.hotOn, .085); else wadd(w, cbox(.3,.2,.24), M.stone, .16);   // (a chunky knob that sinks flat and glows red while pressed: Leo, room 6 re-run, it read as a pressure plate and a press showed nothing)
@@ -3358,7 +3363,7 @@ function renderCard(){
     if (MAYA_CHECKS.has(r.check)){ card.innerHTML = mayaCardHTML(r, rt); return; }
     if (UNI_CHECKS.has(r.check)){ card.innerHTML = uniCardHTML(r, rt); return; }   // the University's classrooms (and the picture book button)   // the Maya act's counting, serve, goal and sun checks
     if (['delay', 'clock', 'alt', 'order'].includes(r.check)){ card.hidden = true; card.innerHTML = ''; return; }
-    if (r.check === 'seq'){ card.innerHTML = `<h3>Fuel valves</h3><div class="note">Press the button. They must open <b>1</b>, then <b>2</b>, then <b>3</b>.${rt.seqText ? '<br>Last try: <b>' + rt.seqText + '</b>' : ''}</div>`; return; }
+    if (r.check === 'seq'){ card.innerHTML = `<h3>Fuel valves</h3><div class="note">Press the button. They must open <b>1</b>, then <b>2</b>, then <b>3</b>.${rt.watch ? '<br><b class="seqWatch">' + SEQ_WATCH + '</b>' : rt.seqText ? '<br>Last try: <b>' + rt.seqText + '</b>' + seqTimeHTML(r, rt) : ''}</div>`; return; }   // (bay 34 round 2: watch, then when each opened: seqTimeHTML)
     if (r.keyRows){ const nm = APE_IN_NAMES[r.id] || []; card.innerHTML = `<h3>Each key, its OWN torch</h3><div class="note">${r.inputs.map((q, k) => `${(rt.rows || [])[k] ? '&#10003;' : '?'} ${nm[k] || 'key'} ON: its torch goes OUT`).join('<br>')}</div>`; return; }   // (PLACEHOLDER, room222.keys.card)
     if (r.inputs && r.inputs.length > 2){ const nb = Object.keys(rt.bad || {}).length; card.innerHTML = `<h3>Try every mix</h3><div class="note"><b style="font-size:22px">${(rt.rows || []).filter(Boolean).length} / ${(rt.rows || []).length}</b> mixes work${nb ? `<br><b style="color:#b01e12">&#10007; ${nb} ${nb === 1 ? 'mix is' : 'mixes are'} wrong</b>` : ''}${nb && r.oneGuide ? (k => { const nm = APE_IN_NAMES[r.id] || [], ins = rowInputs(+k, r.inputs.length); return '<br>' + ONE_MIX_SAY(ins.map((b, i) => b ? nm[i] : null).filter(Boolean), !!r.fn(...ins)); })(Object.keys(rt.bad)[0]) : ''}</div>`; return; }   // (222 D: WHICH mix is wrong, not only how many)
     const outIcon = (on, k) => wireOut(r, ...r.out[k]) ? svgWire(on) : at(...r.out[k]) && at(...r.out[k]).t === 'fart' ? `<span style="font-size:15px;font-weight:700;color:${on?'#c0306a':'#888'}">${on?'PARP':'quiet'}</span>` : svgLamp(on);
@@ -3674,7 +3679,8 @@ function topAt(px, pz){
   if (c.t === 'vein') return f + (c.open ? 0 : 9);
   if (c.t === 'crackwall') return f + 9;
   if (c.locked && CASE_AT.has(x*1000 + y) && ROOMS === TEMPLE_ROOMS) return f + 9;   // (the Landing Legs' glass case: never a step up)
-  if (c.t === 'lever' && c.locked && A.on && A.act === APE_ACT && (roomOf(x, y) || {}).zone === 'inst') return f + 9;   // (forest fix round 5: an Institute test's lever is not stood on: forest-run5 stood on the SNEEZE lever, under the item bar, and lost it for seven steps)
+  if (c.t === 'lever' && c.locked && A.on && A.act === APE_ACT && (roomOf(x, y) || {}).zone === 'inst') return f + 9;
+  if (bayBigButton(c)) return f + 9;   // (bay 34 round 3: the standing button: you bump into it, never walk over it)   // (forest fix round 5: an Institute test's lever is not stood on: forest-run5 stood on the SNEEZE lever, under the item bar, and lost it for seven steps)
   return f + Math.max(ut, SOLID.has(c.t) ? 1 : 0);
 }
 // a green shape of a whole block (a5z511-wobbly5 s0012 / s0022: he walked INTO it, the screen turned green and the item bar went): its square is
@@ -4485,7 +4491,8 @@ function markShown(o){ for (; o && o !== world; o = o.parent) if (!o.visible) re
 function putMarkList(take){
   const out = [], seen = new Set();
   const add = (o, x, y, h) => { const k = x + ',' + y; if (seen.has(k) || !inb(x, y) || wallAt(x, y)) return; const c = at(x, y);
-    if (take ? !(c && o.userData.take) : (c || o.userData.take)) return; seen.add(k); out.push({x, y, h, o}); };
+    const held = ITEMS[sel] && ITEMS[sel].id, br = A.on && A.rt && A.rt.room, onDust = !take && br && br.ship && !A.solved.has(br.id) && roomOf(x, y) === br && o.userData.hintGhost && c && c.t === 'dust' && !c.locked && held !== 'dust' && L && L.ghosts && L.ghosts.some(g => g.x === x && g.y === y && g.t === held);   // (bay 34 round 3: in a Skull bay still to fix, a Hint's shape standing on his dust, its own piece in hand, is a target too, not only the dust's flat top, which the standing button can hide. ONLY there: a lab lesson's ghost never takes a filled square, test-rules)
+    if (take ? !(c && o.userData.take) : ((c && !onDust) || o.userData.take)) return; seen.add(k); out.push({x, y, h, o}); };
   for (const root of [ghostRoot, decorRoot]) for (const o of root.children){ const u = o.userData; if (!(u.targetMark || u.putMark || u.hintGhost) || !markShown(o)) continue;
     const low = u.padLook && !take && ITEMS[sel] && ITEMS[sel].id === 'dust';
     if (u.hintGhost){ const [x, y] = cellAtWorld(o.position.x, o.position.z); add(o, x, y, low ? .05 : 1.1); }
@@ -5306,6 +5313,7 @@ function actOnce(cx, cy, mode, how){
     // and the shape could never be filled (and a click on it, beside the button, pressed the button: switchNear). The piece the green shape shows, put on it, takes the place of his dust there: it is what the
     // shape asks for. Anywhere a shape stands on his own loose dust)
     if (c.t === 'dust' && mode === 'use' && A.on && !c.locked && item !== 'dust'){ const gd = ghostAt(c.x, c.y); if (gd && gd.t === item && gd.mesh && gd.mesh.visible){ const was = c; setCell(c.x, c.y, null); if (placeSay(item, c.x, c.y, c)){ syncVisuals(); return; } setCell(was.x, was.y, was); syncVisuals(); } }
+    if (c.t === 'dust' && mode === 'use' && A.on && !c.locked && item === 'repeater' && bayWireRepeater(c)){ syncVisuals(); return; }   // (bay 34 round 3: a repeater put IN his wire: bayWireRepeater)
     if (mode === 'use' && isRail(c) && cartPush(c.x, c.y)) return;   // tap a minecart: push it away from you
     if (mode === 'use' && c.t === 'button' && btnFloorClick(c, h, item)){ sfx.nope(); A.btnFloorN = (A.btnFloorN || 0) + 1; showToast(BTN_FLOOR_SAY(ITEMS[sel].name)); partFreeGlow(c); return; }   // (a1 fix 2: the floor round a button, holding a piece: btnFloorClick)
     if (mode === 'use' && ['lever','button','repeater','plate','note','lectern','idoor'].includes(c.t) && interact(c)){ if (c.t === 'button') bigButtonPressed(c); syncVisuals(); return; }
@@ -5401,6 +5409,22 @@ function pastBendsEnd(r, pb){ const outs = r.out || []; for (const [ox, oy] of o
 function pastShowMark(pb){ const r = frontRoom(); if (!r) return false; pb = pb || pastBlocker(r); if (pb && !arguments[0] && !pastBendsEnd(r, pb)) return false; const c = pb && at(...pb); if (!c || c.t !== 'dust' || c.locked) return false;
   if (ghostRoot.children.some(m => m.userData.take && m.userData.cell && m.userData.cell[0] === pb[0] && m.userData.cell[1] === pb[1])) return true;
   ghostRoot.add(takeMark(pb)); return true; }
+// (bay 34 round 3, a1n34-beeline5 s66-70, CROSS: after GLUG he knew valve 3 needed a wait and clicked his own dust on its wire with a
+// repeater in his hand, three times. The square beside the button pressed the button (switchNear: "a tap just beside a lever"), and one
+// further on said "That square has dust on it" and lit a free floor square beside the wire, where the repeater went, off the wire. Only a
+// Hint's green shape let a repeater take his dust's place. In a Skull bay still to fix, a repeater clicked onto his own (or the room's
+// old, loose) dust goes IN the wire there, in the dust's place, pointing on along the wire away from the switch (the way the power goes)
+const BAY_REP = {log:[]};
+function bayWireRepeater(c){ const r = A.rt && A.rt.room; if (!r || !r.ship || A.solved.has(r.id) || roomOf(c.x, c.y) !== r || !(r.give || []).includes('repeater')) return false;
+  const wire = q => q && (q.t === 'dust' || q.t === 'repeater'), dist = new Map(), Q = [];
+  (r.inputs || []).forEach(([x, y]) => { dist.set(x + ',' + y, 0); Q.push([x, y]); });
+  while (Q.length){ const [x, y] = Q.shift(), d0 = dist.get(x + ',' + y); DIRS.forEach(([dx, dy]) => { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (dist.has(k) || !wire(at(nx, ny)) || roomOf(nx, ny) !== r) return; dist.set(k, d0 + 1); Q.push([nx, ny]); }); }
+  let back = -1, bd = Infinity; DIRS.forEach(([dx, dy], i) => { const v = dist.get((c.x + dx) + ',' + (c.y + dy)); if (v != null && v < bd){ bd = v; back = i; } });
+  const was = c; setCell(c.x, c.y, null);
+  if (!placeSay('repeater', c.x, c.y, null)){ setCell(was.x, was.y, was); return false; }
+  const nc = at(c.x, c.y); if (nc && nc.t === 'repeater' && back >= 0) nc.dir = opp(back);
+  BAY_REP.log.push({room:r.id, x:c.x, y:c.y, dir:nc ? nc.dir : -1, back, at:A.clock || 0}); if (BAY_REP.log.length > 10) BAY_REP.log.shift();
+  S.gridDirty = true; return true; }
 function placeSay(item, x, y, clicked){
   if (legsPadRefuse(item, x, y) || legsFootRefuse(item, x, y)) return false;
   if (item === 'dust'){ const o = frontBend(x, y); if (o && !at(x, y)){ const ok = place(item, x, y, clicked); if (ok){ sfx.nope(); const mk = pastShowMark([x, y]); baroldHelp(pastOnce(A.rt, (mk ? PAST_RED_SAY : PAST_SAY)(o.t), A.rt && A.rt.room), 9000); } return ok; } }   // (round 31: a leg's foot square, see THE GIANT LEGS' FEET)   // (round 30: a torch on the Legs' blue square, see THE BLUE SQUARE)
@@ -7780,7 +7804,7 @@ const FUN_ROOMS = [
     mc:'Long Minecraft wires need a repeater every 15 dust, or the power runs out.',
     naive:[D(5,5)],
     sol:[K('repeater',5,5,{dir:0,delay:1})] },
-  { id:314, part:1, name:'Ghost Train 2: The Doors', give:['dust','torch'], check:'table', inputs:[[8,2],[4,6]], out:[[8,6]], fn:(d, g) => d && !g,
+  { id:314, part:1, name:'Ghost Train 2: The Doors', give:['dust','torch'], check:'table', inputs:[[8,2],[2,6]], out:[[7,7]], fn:(d, g) => d && !g,
     teaches:['AND','AND-NOT'], uses:['INVERTER','RAILS'], step:'fix', understand:['none-yet'],   // the learning gate (test-concepts.js)
     inHead:'<th>cart</th><th>ghost</th>', outHead:'<th>doors</th>',
     // (13 Dec, docs/stuck-points.md 'Act 3 audit 314-320': a3r314-beeline1 83 / 7 Hints, -wobbly5 NOT passed at 52 / quit x2: nothing
@@ -7788,12 +7812,17 @@ const FUN_ROOMS = [
     // GHOST wire INTO the last block) but the last block's torch by the DOORS, his ONE piece, a mint ghost from the start (keepGhost,
     // oneSpot, onGhost, ghostNear, onlyOne, slotName); the chart waits for it (buildFirst); after each ticked mix Barold walks to HIS torch
     // and says what went INTO its block, in a talk box (wirePoint, wpTalk))
-    fixed:[K('prail',1,2),K('lever',1,1,{tag:'START'}),...[2,3,4,5,6,7].map(x => K('rail',x,2)),K('drail',8,2),K('lever',4,6,{tag:'GHOST'}),D(8,3),K('stone',8,4),K('torch',7,4,{attach:1}),D(6,4),D(6,5),D(5,6),K('stone',6,6),K('lamp',8,6,{tag:'DOORS'})],   // (PLACEHOLDER, ride314.tags START / GHOST / DOORS)
-    keepGhost:true, oneSpot:true, onGhost:true, onlyOne:true, slotName:true, ghostNear:true, buildFirst:true, wirePoint:true, wpPoint:true, wpWire:[0], wpFixed:[[6,5],[5,6],[6,6]], faceAt:[7,6], facePitch:-.2,
+    // (22 Dec, ghost train fix (Tom 15 Dec: the rooms STAY DARK, each with its own glow): from the door the cart was off the screen to the
+    // side and his green shape hung on the FAR face of its block, hidden behind it (a3r314-beeline1: "could not see the cart or the ghost
+    // or what to build"). The GHOST lever stands back by the way in, off the line to his shape (its sign stood in front of it); his torch now hangs on the block's open side with the DOORS lamp beside it, further in (its name tag clear of the shape; nothing between the way in and his
+    // shape), and the cart starts four squares down its track, so the cart, its START lever, the GHOST lever, his shape and the DOORS are
+    // all in the door view (test-ghost-train-read.js))
+    fixed:[K('prail',4,2),K('lever',4,1,{tag:'START'}),...[5,6,7].map(x => K('rail',x,2)),K('drail',8,2),K('lever',2,6,{tag:'GHOST'}),D(3,6),D(4,6),D(5,6),D(8,3),K('stone',8,4),K('torch',7,4,{attach:1}),D(6,4),D(6,5),K('stone',6,6),K('lamp',7,7,{tag:'DOORS'})],   // (PLACEHOLDER, ride314.tags START / GHOST / DOORS)
+    keepGhost:true, oneSpot:true, onGhost:true, onlyOne:true, slotName:true, ghostNear:true, buildFirst:true, wirePoint:true, wpPoint:true, wpWire:[0], wpFixed:[[6,5],[5,6],[6,6]], faceAt:[7,5], facePitch:-.2,
     wpTalk:r => { const [d, g] = A.rt && A.rt.wpIns ? A.rt.wpIns : r.inputs.map(([x, y]) => pressedAt(x, y));
       return [d && !g ? 'Cart there: the detector\'s torch goes OUT. No ghost. Nothing goes INTO your block: YOUR torch is ON. Doors OPEN!' : g ? 'GHOST lever: its power goes INTO your block. YOUR torch goes OUT. Doors shut!' : 'No cart: the detector\'s torch is ON. Its power goes INTO your block. YOUR torch goes OUT. Doors shut!']; },   // (PLACEHOLDER, ride314.point.open / .ghost / .nocart)
-    lookAfter:[1,1], lookAfterSay:'Your torch is in! Now the START lever: it brings the cart.',   // (PLACEHOLDER, ride314.start)
-    carts:[[1,2]], launch:[1,1],
+    lookAfter:[4,1], lookAfterSay:'Your torch is in! Now the START lever: it brings the cart.',   // (PLACEHOLDER, ride314.start)
+    carts:[[4,2]], launch:[4,1],
     cardNote:'Start lever ON: the cart rolls onto the detector rail. OFF: the crew push it back. The other lever puts the ghost in the doorway.',
     goal:'Doors OPEN: cart there, ghost NOT there. It\'s all built but one torch: hang YOURS on the green shape. Then try every mix!',   // (PLACEHOLDER, ride314.goal)
     hello:'The doors should open for the cart, but NOT if Gerald\'s in the way. He\'s our ghost. Very shy. Very flat, if they hit him.',
@@ -7802,14 +7831,16 @@ const FUN_ROOMS = [
     win:'Cart AND NOT ghost! The detector switches off its own torch. Gerald\'s plate skips the inverter, into the last block. BOTH must be right!',
     mc:'Minecraft stations use detector rails with gates like this to open doors only when it\'s safe.',
     naive:[],
-    sol:[K('torch',7,6,{attach:3})] },
-  { id:315, part:2, name:'Ghost Train 3: Flashing Skeletons', give:['torch'], check:'runclock', inputs:[[1,2]], out:[[5,3]], faceAt:[3,2],   // (the lever and the skeleton in the first view)
+    sol:[K('torch',6,7,{attach:0})] },
+  { id:315, part:2, name:'Ghost Train 3: Flashing Skeletons', give:['torch'], check:'runclock', inputs:[[1,1]], out:[[5,3]], faceAt:[3,2],   // (the lever and the skeleton in the first view)
     teaches:['CLOCK'], uses:['INVERTER'], step:'inside', understand:['none-yet'],   // the learning gate (test-concepts.js)
     // (13 Dec, docs/stuck-points.md 'Act 3 audit 314-320'. The winning pattern (306): the clock, the lever's wire and its block, and the
     // wire down INTO the clock's block built and FIXED; his ONE piece the torch on the lever's block (the inverter that turns OFF into
     // ON), a mint ghost from the start (keepGhost, oneSpot, onGhost, ghostNear, onlyOne, slotName). Once ON flashes and OFF stays dark,
     // Barold walks to HIS torch, points and says the why in the talk box; then the pass (wpWhy))
-    fixed:[K('lever',1,2,{tag:'RIDE'}),D(2,2),K('stone',3,2),D(4,3),K('stone',4,4),K('torch',5,4,{attach:3}),K('lamp',5,3,{tag:'SKELETON'}),D(6,4),D(6,5),D(6,6),D(5,6),D(4,6),K('repeater',4,5,{dir:0,delay:2})],   // (PLACEHOLDER, ride315.tags RIDE / SKELETON)
+    // (22 Dec, ghost train fix: his green shape hung on the FAR face of the lever's block, behind it from the door (test-ghost-train-read.js:
+    // clear 0). The lever's block stands one square back now and his torch hangs on its front, on the clock's wire, nothing between it and the way in)
+    fixed:[K('lever',1,1,{tag:'RIDE'}),D(2,1),D(3,1),K('stone',4,1),D(4,3),K('stone',4,4),K('torch',5,4,{attach:3}),K('lamp',5,3,{tag:'SKELETON'}),D(6,4),D(6,5),D(6,6),D(5,6),D(4,6),K('repeater',4,5,{dir:0,delay:2})],   // (PLACEHOLDER, ride315.tags RIDE / SKELETON)
     keepGhost:true, oneSpot:true, onGhost:true, onlyOne:true, slotName:true, ghostNear:true, wpPoint:true, wpWhy:true, wpWire:[0], wpFixed:[[4,3]],
     wpTalk:['Lever OFF: YOUR torch is ON. Its power goes INTO the clock\'s block: the clock STOPS.', 'Lever ON: your torch goes OUT. Nothing holds the clock: the skeletons FLASH!'],   // (PLACEHOLDER, ride315.point.1 / .2)
     goal:'FLASH while RIDE is ON. DARK while OFF. The wires are built: hang YOUR torch on the green shape!',   // (PLACEHOLDER, ride315.goal)
@@ -7819,7 +7850,7 @@ const FUN_ROOMS = [
     win:'A clock with an ON switch! Lever OFF: the inverter powers the clock\'s block, nothing flashes. Lever ON: its torch flips ITSELF. Skeletons flash!',
     mc:'Minecraft clocks with an on-switch: a torch on the lever\'s block powers the clock\'s block, so lever OFF = clock stopped.',
     naive:[],
-    sol:[K('torch',4,2,{attach:3})] },
+    sol:[K('torch',4,2,{attach:0})] },
   { id:316, part:3, name:'Ghost Train 4: The Scare', give:['repeater'], check:'order', inputs:[[1,7]], out:[[6,2],[6,4],[5,7]], faceAt:[4,6], outNames:['bats', 'coffin', 'BOO'], gap:2,   // (faceAt: the button and the scares in the first view)
     teaches:['DELAY'], uses:['REPEATER','PULSE'], step:'guided', understand:['none-yet'],   // the learning gate (test-concepts.js)
     // (13 Dec, docs/stuck-points.md 'Act 3 audit 314-320'. The winning pattern (219 A, 307): the three wires and the COFFIN's wait and the
@@ -7880,7 +7911,8 @@ const FUN_ROOMS = [
     wpTalk:['This torch\'s power runs along YOUR dust, back INTO the detector\'s block. That torch goes OUT.', 'And ITS wire goes INTO this block. Each holds the other: the score STAYS! Watch: I press NEW GAME...'],   // (PLACEHOLDER, ride318.point.1 / .2)
     hostReset:'NEW GAME: it FORGETS. Score OFF!',   // (PLACEHOLDER, ride318.reset)
     setText:'START the cart past the detector. Does SCORE stay ON?',   // (PLACEHOLDER, ride318.card: the memory card named a plate the ride has not got)
-    carts:[[1,8]], launch:[0,8],
+    carts:[[1,8]], launch:[0,8], lookAfter:[0,8], lookAfterSay:'Your dust is in! Now the START lever: it sends the cart.',   // (ride318.start, signed off: script list 2026-12-22-5)
+      // (22 Dec, ghost train fix: the cart and its START lever are round to the side of the door view; once his dust is in, the Look! arrow points at START, as at 314)
     cardNote:'Start lever ON: the cart rolls over the detector rail. The button is NEW GAME.',
     goal:'SCORE lamp: REMEMBER the cart went past. One wire stops short: dust on the green shape, then START the cart!',   // (PLACEHOLDER, ride318.goal)
     hello:'The score board! It\'s meant to remember your score. It remembers NOTHING. Like the Parrot. The Parrot remembers one word.',
@@ -7889,13 +7921,15 @@ const FUN_ROOMS = [
     mc:'An RS latch on a detector rail counts carts in Minecraft: it remembers that one went by.',
     naive:[],
     sol:[D(5,3)] },
-  { id:319, part:6, type:'WN', name:'Ghost Train 7: Definitely Not a Plank', give:['torch'], check:'table', inputs:[[2,6]], out:[[8,6]], fn:a => !a,
+  { id:319, part:6, type:'WN', name:'Ghost Train 7: Definitely Not a Plank', give:['torch'], check:'table', inputs:[[2,6]], out:[[6,8]], fn:a => !a,
     teaches:['INVERTER'], uses:['SOURCE+FLOW'], step:'memory', understand:['none-yet'],   // the learning gate (test-concepts.js)
     // (13 Dec, docs/stuck-points.md 'Act 3 audit 314-320': five pieces from nothing. The winning pattern (208, 306): the plate's wire and
     // the block built and FIXED, his ONE piece the torch on the block's face toward the lamp, a mint ghost from the start (keepGhost,
     // oneSpot, onGhost, ghostNear, onlyOne, slotName); the chart waits for it (buildFirst); after each ticked mix Barold walks to HIS torch,
     // points, and says what the plate's power did to it, in a talk box (wirePoint, wpTalk))
-    fixed:[K('plate',2,6),D(3,6),D(4,6),D(5,6),K('stone',6,6),K('lamp',8,6,{tag:'PLANK'})],   // (PLACEHOLDER, ride319.tag)
+    // (22 Dec, ghost train fix: his green shape hung on the FAR face of the block, behind it from the door (test-ghost-train-read.js: clear 0).
+    // It hangs on the block's open side now with the PLANK lamp beyond it, as at 314)
+    fixed:[K('plate',2,6),D(3,6),D(4,6),D(5,6),K('stone',6,6),K('lamp',6,8,{tag:'PLANK'})],   // (PLACEHOLDER, ride319.tag)
     keepGhost:true, oneSpot:true, onGhost:true, onlyOne:true, slotName:true, ghostNear:true, buildFirst:true, wirePoint:true, wpPoint:true, wpWire:[0], wpFixed:[[5,6],[6,6]], faceAt:[6,6],
     wpTalk:r => { const on = A.rt && A.rt.wpIns ? !!A.rt.wpIns[0] : pressedAt(...r.inputs[0]);
       return [on ? 'Plate pressed: its power goes INTO the block. YOUR torch goes OUT. Plank IN!' : 'Nobody on the plate: no power INTO the block. YOUR torch is ON. Plank OUT!']; },   // (PLACEHOLDER, ride319.point.on / .off)
@@ -7905,7 +7939,7 @@ const FUN_ROOMS = [
     win:'Power in: torch OFF, plank IN. No power: torch ON, plank OUT. An inverter! The NOT-a-plank works, and the ghost train is FIXED. All aboard!',
     mc:'A pressure plate into a block with a torch on it: in Minecraft that makes something switch OFF when you stand on the plate.',
     naive:[],
-    sol:[K('torch',7,6,{attach:3})] },
+    sol:[K('torch',6,7,{attach:0})] },
   // ---------------- the twist: the funfair was bait. The great distraction machine ----------------
   { id:320, type:'NS', whisper:true, name:'The Great Distraction Machine', give:['repeater'], check:'order', inputs:[[1,4]], out:[[6,7],[6,5],[6,3],[6,1]], outNames:['big wheel', 'carousel', 'bell', 'BOO'], gap:2,
     teaches:['DELAY'], uses:['REPEATER'], step:'fix', understand:['none-yet'],   // the learning gate (test-concepts.js)
@@ -9426,7 +9460,7 @@ function sightNear(all, r){ const b = r.box; if (!b) return all; const a = cellP
 const signRays = () => !!window.__signRays, SIGN_PLAN_OUT = {};
 const signPlanKey = (r, li) => A.act + ':' + r.id + (li === undefined ? '' : ':' + li) + '@' + r.box.x0 + ',' + r.box.y0 + ',' + r.box.x1 + ',' + r.box.y1;
 const BUNTING = [];
-const SIGN_PLAN = {"1:17@5,50,23,62":{"hang":{"x":14,"y":56,"rot":0,"w":2.2,"h":1.375,"bottom":2.2,"near":0}}, "1:22@87,20,103,30":{"sk":"N","i":1,"j":4}, "1:24@6,20,22,30":{"sk":"W","i":2,"j":5}, "1:3@56,116,80,126":{"hang":{"x":68,"y":121,"rot":-1.5707963267948966,"w":1.8719999999999999,"h":1.8719999999999999,"bottom":2.4,"near":0}}, "1:6@58,98,78,110":{"hang":{"x":67,"y":104,"rot":1.5707963267948966,"w":1.8719999999999999,"h":1.8719999999999999,"bottom":2.4,"near":1}}, "2:219:0@36,52,48,62":{"x":-44.5,"y":7.5,"z":-41.97,"rot":0,"k":0.8}, "3:314:0@36,68,48,78":{"x":3.03,"y":6.5,"z":-20,"rot":1.5708,"k":0.8}, "4:406:1@36,100,48,110":{"x":2.03,"y":4.2,"z":12,"rot":1.5708,"k":1}, "4:407:0@19,100,31,110":{"x":-11.5,"y":4.5,"z":1.03,"rot":0,"k":1}, "4:411:0@36,84,48,94":{"x":12.97,"y":4.94,"z":-11,"rot":-1.5708,"k":1}, "4:413:0@53,68,65,78":{"x":33.97,"y":6.5,"z":-20.5,"rot":-1.5708,"k":0.8}, "5:501:1@1,131,17,150":{"x":-29.97,"y":3.6,"z":52.5,"rot":1.5708,"k":1}, "5:503:0@1,89,17,108":{"x":-21.5,"y":3.5,"z":11.97,"rot":3.1416,"k":1}, "5:504:0@1,68,17,87":{"x":-31.97,"y":3.5,"z":-19.5,"rot":1.5708,"k":0.8}, "5:506:1@51,89,67,108":{"x":31.97,"y":4.04,"z":1,"rot":-1.5708,"k":1}, "5:510:0@50,14,68,36":{"x":22.5,"y":11,"z":-80.97,"rot":0,"k":1.35}};
+const SIGN_PLAN = {"1:17@5,50,23,62":{"hang":{"x":14,"y":56,"rot":0,"w":2.2,"h":1.375,"bottom":2.2,"near":0}}, "1:22@87,20,103,30":{"sk":"N","i":1,"j":4}, "1:24@6,20,22,30":{"sk":"W","i":2,"j":5}, "1:3@56,116,80,126":{"hang":{"x":68,"y":121,"rot":-1.5707963267948966,"w":1.8719999999999999,"h":1.8719999999999999,"bottom":2.4,"near":0}}, "1:6@58,98,78,110":{"hang":{"x":67,"y":104,"rot":1.5707963267948966,"w":1.8719999999999999,"h":1.8719999999999999,"bottom":2.4,"near":1}}, "2:219:0@36,52,48,62":{"x":-44.5,"y":7.5,"z":-41.97,"rot":0,"k":0.8}, "3:319:0@36,52,48,62":{"x":12.97,"y":7.5,"z":-37.5,"rot":-1.5708,"k":0.8}, "4:406:1@36,100,48,110":{"x":2.03,"y":4.2,"z":12,"rot":1.5708,"k":1}, "4:407:0@19,100,31,110":{"x":-11.5,"y":4.5,"z":1.03,"rot":0,"k":1}, "4:411:0@36,84,48,94":{"x":12.97,"y":4.94,"z":-11,"rot":-1.5708,"k":1}, "4:413:0@53,68,65,78":{"x":33.97,"y":6.5,"z":-20.5,"rot":-1.5708,"k":0.8}, "5:501:1@1,131,17,150":{"x":-29.97,"y":3.6,"z":52.5,"rot":1.5708,"k":1}, "5:503:0@1,89,17,108":{"x":-21.5,"y":3.5,"z":11.97,"rot":3.1416,"k":1}, "5:504:0@1,68,17,87":{"x":-31.97,"y":3.5,"z":-19.5,"rot":1.5708,"k":0.8}, "5:506:1@51,89,67,108":{"x":31.97,"y":4.04,"z":1,"rot":-1.5708,"k":1}, "5:510:0@50,14,68,36":{"x":22.5,"y":11,"z":-80.97,"rot":0,"k":1.35}};
 function signLook(r, m, w, h, k, frame){ if (k === 0) r.signLooks = []; (r.signLooks = r.signLooks || []).push({m, w, h, k, frame}); }
 // the real test: rays from the eye (at the door, at the build) to its middle and corners: the middle and all but one corner clear
 function signSeenReal(r, p, rot, w, h, list, eyes){
@@ -9435,7 +9469,11 @@ function signSeenReal(r, p, rot, w, h, list, eyes){
     if (cos < .3 || h*Math.max(cos, .3)/d*278 < 25) return false;
     const pt = (i, j) => [p.x + nx*.04 + tx*w*.45*i, p.y + h*.45*j, p.z + nz*.04 + tz*w*.45*i];
     const res = sightRays(eye, [pt(0, 0), pt(-1, -1), pt(1, -1), pt(-1, 1), pt(1, 1)], {}, list);
-    return !res[0] && res.slice(1).filter(Boolean).length <= 1; });
+    if (res[0] || res.slice(1).filter(Boolean).length > 1) return false;
+    // (a ride's dressing may not clip even an edge of a board the plan MOVES: it was built round the board's old place, test-funfair-dressing (c);
+    // ride 319's planned spot sat behind a bulb wire)
+    const all = []; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) all.push([p.x + nx*.04 + tx*w*.24*i, p.y + h*.24*j, p.z + nz*.04 + tz*w*.24*i]);
+    return !sightRays(eye, all, {}, list).some(q => q && /^ride dressing/.test(q.what)); });
 }
 // the boards already hung in this world (so a room's two boards never land on each other)
 const SIGN_SPOTS = new WeakMap();
@@ -11292,10 +11330,10 @@ function cartWorld(k){
 // track: the cart's own pieces don't catch rays, so the tap went through to the floor). The cart counts as a ball round its body.
 function cartTap(cx, cy){
   const ks = S.carts || [], ms = A.cartMeshes || []; if (!ks.length || !ms.length) return false;
-  const dir = clickRay(cx, cy), o = camera.position, h = pick(cx, cy), blockD = h && h.point ? h.point.distanceTo(o) : Infinity; let best = -1, bt = Infinity;
+  const dir = clickRay(cx, cy), o = camera.position, h = pick(cx, cy), blockD = h && h.point ? h.point.distanceTo(o) : Infinity; let best = -1, bt = Infinity, far = -1;
   ms.forEach((m, i) => { if (!m || !m.parent || !ks[i]) return; const c = new THREE.Vector3(m.position.x, m.position.y + .4, m.position.z).sub(o), t = c.dot(dir);
-    if (t < .2 || t > (inFP() ? REACH + .6 : 200) || t > blockD + .45) return; if (c.addScaledVector(dir, -t).length() > .55) return; if (t < bt){ bt = t; best = i; } });
-  if (best < 0) return false;
+    if (t < .2 || t > blockD + .45 || c.clone().addScaledVector(dir, -t).length() > .55) return; if (t > (inFP() ? REACH + .6 : 200)){ if (far < 0) far = i; return; } if (t < bt){ bt = t; best = i; } });
+  if (best < 0) return far >= 0 && cartFarTap(ks[far]);   // (a far tap on a ghost train cart is the cart's: it says so, nothing goes down behind it)
   const k = ks[best]; return cartPush(k.x, k.y);
 }
 // (release fix 2, a2f215-wobbly3 s52-61: stopped at the platform, five taps on the cart on its dark rail; it rolled a hair and stopped, and
@@ -11304,6 +11342,10 @@ const STOPGO_DARK_TAP = 'No power under the cart, so it stays put. Power the pla
 function stopgoDarkTap(k, c){ const r = ROOMS.find(q => q.id === k.room), rt = A.rt;
   if (!A.on || !r || r.check !== 'stopgo' || !rt || rt.room !== r || A.solved.has(r.id) || !r.platformAt || k.x !== r.platformAt[0] || k.y !== r.platformAt[1] || c.lit) return;
   const now = A.clock || 0; if (rt.darkTapAt && now - rt.darkTapAt < 8000) return; rt.darkTapAt = now || 1; rt.darkTaps = (rt.darkTaps || 0) + 1; showToast(STOPGO_DARK_TAP); }
+// (22 Dec, ghost train fix, a3r313-beeline1 s25-28, s39-43, s59-60: a tap on the cart from a few squares off did nothing and said nothing.
+// In a ghost train room (313, 314, 318) a far tap on the cart says so, at most every 8 s)
+const CART_FAR_SAY = () => `Too far! Walk up to the cart, then ${useWord()} it.`;   // (ghost.cartFar, signed off: script list 2026-12-22-5)
+function cartFarTap(k){ if (!k || !A.on || !cartGlowRoom(k.room) || A.solved.has(k.room)) return false; const now = A.clock || 0; if (A.cartFarAt && now - A.cartFarAt < 8000) return true; A.cartFarAt = now || 1; A.cartFarN = (A.cartFarN || 0) + 1; sfx.nope(); showToast(CART_FAR_SAY()); return true; }
 function cartPush(x, y, toward){   // toward: push it towards that cell (tests), else away from you
   const k = (S.carts || []).find(q => q.x === x && q.y === y), c = at(x, y); if (!k || !c) return false;
   if (!toward){ const r0 = ROOMS.find(q => q.id === k.room); if (r0 && r0.pushEnd && r0.stationAt) toward = r0.stationAt; }   // (r.pushEnd, ride 313: act3r313a-beeline1 s14-64, a tap from beside the track pushed it nowhere; a tap always sends it toward the END)
@@ -11312,7 +11354,9 @@ function cartPush(x, y, toward){   // toward: push it towards that cell (tests),
   const w = cartWorld(k), tw = toward && cellPos(...toward), vx = tw ? tw.x - w.x : w.x - P.x, vz = tw ? tw.z - w.z : w.z - P.z; let best = c.conn[0], bd = -Infinity;
   c.conn.forEach(d => { const s = DIRS[d][0]*vx + DIRS[d][1]*vz; if (s > bd){ bd = s; best = d; } });
   if (best !== k.exit){ if (k.from >= 0) k.t = 1 - k.t; k.from = opp(best); k.exit = best; }
-  k.v = Math.max(k.v, CART_PUSH); k.rest = 0; sfx.click(); feed('cart', 'push'); return true;
+  k.v = Math.max(k.v, CART_PUSH); k.rest = 0; sfx.click(); feed('cart', 'push');
+  if (cartGlowRoom(k.room)){ const w2 = cartWorld(k); burst(new THREE.Vector3(w2.x, w2.y + .7, w2.z), 0xffe14a, reduceMotion ? 4 : 12); A.cartPushes = (A.cartPushes || 0) + 1; }   // (22 Dec, ghost train fix, a3r313-beeline1 s25-60: "could not tell which click pushes the cart": a push answers with a gold puff on the cart, as a piece put in does)
+  return true;
 }
 // carts in a mine room: they roll, they splat, the diggers push them home when you switch the start lever off
 const CART_CHECKS = new Set(['cart', 'ding', 'route', 'stopgo', 'loadgo', 'cartorder']);
@@ -11366,12 +11410,18 @@ function stopgoGo(r, rt, k){
   if (nw && r.farLine){ rt.farSaid.add(nw.x + ',' + nw.y); sfx.nope(); baroldHelp(r.farLine, 9000); plogEvent('wrong'); }
 }
 // minecart meshes: an iron tub on wheels, a crystal load, eased towards where the cart is each frame
+// (22 Dec, ghost train fix: Tom, 15 Dec, the ghost train's rooms STAY DARK, each with its own glow. a3r313-beeline1 s7-16, a3r314-beeline1 s6-9:
+// the grey cart was lost on the dark floor. In a ghost train room the cart glows itself: its sides and its rim lit (emissive), no lamp, no new
+// draw call; cartGlowOf reads it for test-ghost-train-read.js)
+const CART_GLOW = {iron:.45, rim:.9, crys:1};
+function cartGlowRoom(room){ const r = ROOMS.find(q => q.id === room); return !!r && r.zone === 'ghost'; }
 function makeCart(col, room){
-  const g = new THREE.Group(), iron = wm(0x7a7a84), dark = wm(0x2a2a30), add = (w, h, d, m, x, y, z) => { const q = new THREE.Mesh(cbox(w, h, d), m); q.position.set(x, y, z); q.raycast = () => {}; g.add(q); return q; };
+  const gz = cartGlowRoom(room), lit = (c, e, k) => new THREE.MeshLambertMaterial({color:c, emissive:e, emissiveIntensity:k});
+  const g = new THREE.Group(), iron = gz ? lit(0x8a8a96, 0x7a86b0, CART_GLOW.iron) : wm(0x7a7a84), dark = wm(0x2a2a30), add = (w, h, d, m, x, y, z) => { const q = new THREE.Mesh(cbox(w, h, d), m); q.position.set(x, y, z); q.raycast = () => {}; g.add(q); return q; };
   add(.8, .1, .6, iron, 0, .22, 0); add(.8, .4, .06, iron, 0, .45, .28); add(.8, .4, .06, iron, 0, .45, -.28); add(.06, .4, .6, iron, .38, .45, 0); add(.06, .4, .6, iron, -.38, .45, 0);
   [[-.25, .3], [.25, .3], [-.25, -.3], [.25, -.3]].forEach(([x, z]) => add(.18, .18, .06, dark, x, .12, z));
-  add(.82, .08, .62, wm(col ? 0x2a5ad8 : 0xd8261a), 0, .62, 0);   // red cart, blue cart
-  const crys = [0xc75cff, 0x2ac8e0, 0x5ae05a][(room || 0) % 3]; for (let i = 0; i < 4; i++) add(.18, .3, .18, new THREE.MeshLambertMaterial({color:crys, emissive:crys, emissiveIntensity:.5}), -.2 + (i % 2)*.35, .6 + (i >> 1)*.06, -.1 + (i >> 1)*.18).rotation.z = .3*(i - 1.5);
+  { const rc = col ? 0x2a5ad8 : 0xd8261a; add(.82, .08, .62, gz ? lit(rc, rc, CART_GLOW.rim) : wm(rc), 0, .62, 0); }   // red cart, blue cart
+  const crys = [0xc75cff, 0x2ac8e0, 0x5ae05a][(room || 0) % 3]; for (let i = 0; i < 4; i++) add(.18, .3, .18, new THREE.MeshLambertMaterial({color:crys, emissive:crys, emissiveIntensity:gz ? CART_GLOW.crys : .5}), -.2 + (i % 2)*.35, .6 + (i >> 1)*.06, -.1 + (i >> 1)*.18).rotation.z = .3*(i - 1.5);
   return g;
 }
 function cartsFrame(dt){
@@ -12904,9 +12954,13 @@ const SHIP_ROOMS = [
     // pictures", wall decorations; no number in view. look 'valve': an iron valve body with a green fuel tank and a red handwheel on top,
     // standing out from the wall, its number on a plate on its front (shipDecor). Only the look: it works like any lamp)
     fixed:[K('button',5,4), K('lamp',0,0,{look:'valve'}), K('lamp',10,0,{look:'valve'}), K('lamp',5,0,{look:'valve'})],
-    groove:true, earlyWire:1, earlyWireSay:'Put dust on the see-through green square by the button. Then follow the dark groove to the valves.',   // (the old fuel wire's dark groove in the floor, from the button to each valve; ONE green dust square early: shipDecor, earlyGhostTick)
+    groove:true, earlyWire:1, earlyWireAt:0, earlyWireSay:'Put dust on the see-through green square by the button. It joins the old wire to the valves.',   /* (bay34.earlyWire3: script list 2026-12-22-4) */   // (the old fuel wire's dark groove in the floor, from the button to each valve; ONE green dust square early: shipDecor, earlyGhostTick)
     sol:[K('repeater',5,3,{dir:0, delay:2}), K('repeater',4,4,{dir:3, delay:4}), D(5,2), D(5,1), ...row(4,3,0), ...col(0,3,1), D(6,4), ...row(4,7,10), ...col(10,3,1)],
     naive:[[...row(4,4,0), ...col(0,3,1), ...row(4,6,10), ...col(10,3,1), ...col(5,3,1)]],   // dust is instant: all three at once
+    // (bay 34 round 3, a1n34-beeline5 / a1n34-impatient4 on fe75dee, both NOT PASSED at 70 with the lesson understood: 19 squares of dust
+    // and four walks along the grooves ate the actions. The old fuel wire is still in its groove, all but the square by the button on each
+    // way out: he lays those three (the first a green square at once), sees GLUG (dust is instant), then puts repeaters IN the wire)
+    loose:[...row(4,3,0), ...col(0,3,1), ...row(4,7,10), ...col(10,3,1), D(5,2), D(5,1)],
     goal:'One press of the button must open the valves in order: 1, then 2, then 3. Not all at once!',
     hello:'Green crystal fuel! Three valves, numbered 1, 2, 3. Fuel? For a TEMPLE?',
     hint:'Dust is instant: everything it reaches opens at the same moment. A repeater makes power WAIT a little. Tap one to make it wait longer.',
@@ -13257,9 +13311,15 @@ function plaquePut(g, S2, m, x, y, h, face, top, lever){   // face: a DIRS index
 // never what goes on it: dust on all of it opens all three at once, the room's first lesson. Carried by: a machine's own plates and its
 // worn channel, as the Landing Legs' clamps have theirs
 const FUEL_PLATE = n => 'VALVE ' + n;   // (bay34.valvePlate, signed off: script list 2026-12-22-2)
+const FUEL_BTN_PLATE = 'BUTTON';   // (word list 2026-12-22-3, bay34.buttonPlate)
 function fuelValveDecor(r, g, S2){
   const door = r.entry, toDoor = c => Math.abs(door[1] - c[1]) >= Math.abs(door[0] - c[0]) ? (door[1] < c[1] ? 0 : 2) : (door[0] < c[0] ? 3 : 1);
   S2.parts.fuelPlates = r.out.map(([x, y], i) => { const f = toDoor([x, y]), m = plaquePut(g, S2, plaqueMake(FUEL_PLATE(i + 1), .8, true), x, y, .5, f, false); return {m, x, y, face:f, text:FUEL_PLATE(i + 1)}; });
+  // (bay 34 round 2, a1m34-beeline1 s11-14 / s28-30: "the red block didn't look like a button". Its word on a plate just BEHIND it, facing the
+  // door, over its far edge: from the door it reads with the red block under it, and never hides it)
+  { const [bx, by] = r.inputs[0], f = toDoor([bx, by]), [fx, fz] = DIRS[f], p = cellPos(bx, by), m = plaqueMake(FUEL_BTN_PLATE, .72);
+    m.position.set(p.x - fx*.44, floorAt(bx, by) + 1.34, p.z - fz*.44); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(fx, fz); m.raycast = () => {}; g.add(m); (S2.nearOnly = S2.nearOnly || []).push(m);
+    S2.parts.fuelBtnPlate = {m, x:bx, y:by, face:f, text:FUEL_BTN_PLATE}; }
   if (!r.groove) return;
   const ins = new Set(r.inputs.map(q => q.join())), outs = new Set(r.out.map(q => q.join())), cells = r.sol.filter(q => !ins.has(q.x + ',' + q.y)).map(q => [q.x, q.y]), key = new Set(cells.map(q => q.join()));
   const mat = M.fuelGroove || (M.fuelGroove = new THREE.MeshBasicMaterial({color:0x1c120a, transparent:true, opacity:.92, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1})), gr = new THREE.Group(); g.add(gr);
@@ -19361,7 +19421,13 @@ function pickupFly(pk){ try { const v = pk.g.position.clone().project(camera), h
 // Act 3: standing in a passed open-air ride, the way on goes out by its FAR door (never back out of the way in): the dots from your feet to
 // the square just outside the far door, then on to the next ride (Act 3 audit (c); the Act 2 pattern, 219's way out)
 function funFarOut(r){ if (!r || !r.exit) return null; const [x, y] = r.exit, b = r.box; return [x + (x === b.x1 ? 1 : x === b.x0 ? -1 : 0), y + (y === b.y1 ? 1 : y === b.y0 ? -1 : 0)]; }
-function funExitPath(c){ const me = cellAtWorld(P.x, P.z), r = roomOf(me[0], me[1]); if (!r || !(FUN_OPEN(r) || r.zone === 'ghost') || !A.solved.has(r.id) || !r.exit) return null;
+// (22 Dec, ghost train fix, a3r317-beeline1 battery s34-43: standing in a corner of the passed ride (a square the trail cannot start from) or in
+// its doorway, there was no way-out path and the plain trail ran back out by the way in, down the tunnel into ride 316. The way out starts
+// from the nearest square he can walk on, and in a doorway it is still this ride's)
+function funExitPath(c){ let me = cellAtWorld(P.x, P.z), r = roomOf(me[0], me[1]);
+  if (!r){ const r0 = A.rt && A.rt.room, b0 = r0 && r0.box; if (b0 && me[0] >= b0.x0 - 1 && me[0] <= b0.x1 + 1 && me[1] >= b0.y0 - 1 && me[1] <= b0.y1 + 1) r = r0; }
+  if (!r || !(FUN_OPEN(r) || r.zone === 'ghost') || !A.solved.has(r.id) || !r.exit) return null;
+  if (!passableCell(...me) || roomOf(...me) !== r){ let best = null, bd = 1e9; for (let x = r.box.x0 + 1; x < r.box.x1; x++) for (let y = r.box.y0 + 1; y < r.box.y1; y++){ const d = Math.hypot(x - me[0], y - me[1]); if (d < bd && passableCell(x, y)){ bd = d; best = [x, y]; } } if (best) me = best; }
   const o = funFarOut(r); if (!o || !passableCell(...o)) return null; const a = trailCells(me, o), b = trailCells(o, c); if (!a || !a.length) return null; return a.concat(b || []); }
 function objectiveCell(){
   if (!A.on || A.launching || (A.launched && A.act === 1) || tut && tut.list === 'A') return null;
@@ -19735,7 +19801,7 @@ function partNames(r){ return (r.fixed || []).filter(f => PART_NAMES[f.t]).map(f
 const PEEK_TEX = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#fff6c0'; g.strokeStyle = '#7a5410'; g.lineWidth = 2;
   g.beginPath(); [[16, 1], [20, 12], [31, 16], [20, 20], [16, 31], [12, 20], [1, 16], [12, 12]].forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); g.stroke(); return new THREE.CanvasTexture(c); })();
 function roomPeek(r){
-  (A.peeks || []).forEach(m => decorRoot.remove(m)); A.peeks = []; A.gapSparks = []; A.peekJob = null;
+  (A.peeks || []).forEach(m => decorRoot.remove(m)); A.peeks = []; A.gapSparks = []; A.peekJob = null;   seqStopClear();   // (bay 34 round 2: a stop mark stays in its own room)
   if (!r || !r.box || A.solved.has(r.id)) return;
   A.gapSparks = visGaps(r); A.goalNudge = {r, t:0};
   const [ex, ey] = entryOf(r), c = cellPos(ex, ey);
@@ -20731,7 +20797,7 @@ function beatArrow(p){
   let el = BEATEL; if (!p) p = NEXT_POINT.want; if (!p){ if (el && !el.hidden) el.hidden = true; return; }   // (no story beat: the NEXT green shape's arrow, while it is off the screen: nextPointFrame)
   if (!el){ el = BEATEL = document.createElement('div'); el.id = 'beatArrow'; el.setAttribute('aria-live', 'polite'); el.setAttribute('role', 'button'); document.body.appendChild(el);
     // a tap on "Look!" turns your view that way (you asked: Novice run 8, s0076, he tapped it and nothing happened)
-    el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); if ((!BEAT.cur || BEAT.cur.seen) && NEXT_POINT.want && NEXT_POINT.g){ hintLook([NEXT_POINT.g.x, NEXT_POINT.g.y]); if (BEAT.cur){ BEAT.cur.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; } return; } const b = BEAT.cur; if (!b || b.seen || !inFP() || CINE.on) return; b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; }); }
+    el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); if (seqStopLookTap()) return; if ((!BEAT.cur || BEAT.cur.seen) && NEXT_POINT.want && NEXT_POINT.g){ hintLook([NEXT_POINT.g.x, NEXT_POINT.g.y]); if (BEAT.cur){ BEAT.cur.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; } return; } const b = BEAT.cur; if (!b || b.seen || !inFP() || CINE.on) return; b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; }); }
   const off = Math.atan2(Math.sin(Math.atan2(-(p.x - P.x), -(p.z - P.z)) - P.yaw), Math.cos(Math.atan2(-(p.x - P.x), -(p.z - P.z)) - P.yaw)), left = off > 0;
   const t = left ? '◀ Look!' : 'Look! ▶'; if (el.textContent !== t){ el.textContent = t; el.className = left ? 'left' : 'right'; }
   el.hidden = false;
@@ -21062,7 +21128,7 @@ let advFrameT = 0;
 function advFrame(dt, now){
   A.clock = (A.clock || 0) + dt; flashFrame(); cardWaitFrame();
   npcSpaceFrame(); ghostBobFrame(A.clock); hintPulse(A.clock); goalBriefFrame(dt); spotTagsFrame();
-  dlgFrame(dt); beatsFrame(dt); bubblesFrame(dt); offLineFrame(dt); splitFrame(); toastFit(0); whyFrame(dt); gsWorldFrame();
+  dlgFrame(dt); seqStopLookFrame(); beatsFrame(dt); bubblesFrame(dt); offLineFrame(dt); splitFrame(); toastFit(0); whyFrame(dt); gsWorldFrame();
   if (!A.on){ if (A.hintStrip || !$('#hintStrip').hidden){ A.hintStrip = null; $('#hintStrip').hidden = true; } if (L && L.def && L.def.kind === 'free') torchFaceFrame(freeTorchArea(), dt); return; }   // (out of the adventure, in Free Build: the room's hint goes with it, as in stopAdventure)
   peekFrame(dt); npcCamFrame();
   const [cx, cy] = cellAtWorld(P.x, P.z);
@@ -22475,20 +22541,86 @@ function shipSolved(r){
   renderCard(); refreshHotbar(); advSaveSoon(); syncVisuals();
 }
 // one press, three valves: 1, then 2, then 3 (all from the same build, a moment apart)
+// bay 34 round 2 (a1m34-beeline1, a1m34-wobbly3, both NOT PASSED at 70 on 88fe795):
+//  - a press is answered AT ONCE (wobbly3 s29, s43, s62: "nothing seems to happen yet", the verdict came 6 s later): the card says to watch,
+//    every piece the power reaches sparks the moment it gets it (dust all at once, a repeater's side later: the WAIT you can see), and the
+//    verdict comes when the room has been still for 1 s after the button is back up (6 s was only ever the limit)
+//  - a valve that stays shut shows WHERE its power stops (beeline1 s31-61, wobbly3 s63: "Follow its wire" and the wire looked whole):
+//    sparks run along the way to it as far as the power got, and stop at a glowing square (a hole: put dust there) or at the RED dust his
+//    END bends to (seqStopShow)
+//  - "Last try: 1, 2" was said for valves that opened at the SAME moment (wobbly3 s44: it reads as 1 then 2; the all-at-once lesson was
+//    hidden): same-moment valves are joined ("1 + 2 together"), and after every press the card draws WHEN each opened, his row over the
+//    wanted one (seqTimeHTML): a column is all at once, a staircase is one after another
+const SEQ_WATCH = 'Watch the valves!';   // (word list 2026-12-22-3, bay34.pressWatch)
+const SEQ_TOGETHER = g => g.join(' + ') + ' together';   // (word list 2026-12-22-3, bay34.together)
+const SEQ_STOP_GAP = n => `Valve ${n} stayed shut! The power stops at the YELLOW square. Put dust there.`;   // (word list 2026-12-22-3, bay34.stopGap)
+const SEQ_STOP_BEND = n => `Valve ${n} stayed shut! The RED dust bends your wire away from it. Pick it up.`;   // (word list 2026-12-22-3, bay34.stopBend)
+const SEQ_SAME = (p, q) => `And ${p} and ${q} opened at the SAME moment. Dust is instant!`;   // (word list 2026-12-22-3, bay34.sameMoment)
+const SEQ_TIME_YOU = 'YOU', SEQ_TIME_WANT = 'WANTED';   // (word list 2026-12-22-3, bay34.timeYou / bay34.timeWant)
+const SEQ_STOP = {log:[]};
+function seqReached(c){ return !!c && ((c.t === 'dust' && c.pw > 0) || ((c.t === 'repeater' || c.t === 'observer') && !!c.out)); }
+// the groups of valves in the order they opened: [[1, 2], [3]] (same tick = one group)
+function seqGroups(ts){ const g = []; ts.map((t, i) => [t, i]).filter(([t]) => t != null).sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([t, i]) => { const l = g[g.length - 1]; if (l && l.t === t) l.v.push(i + 1); else g.push({t, v:[i + 1]}); }); return g.map(q => q.v); }
+function seqText(ts){ const done = ts.every(t => t != null); return seqGroups(ts).map(v => v.length > 1 ? SEQ_TOGETHER(v) : String(v[0])).join(', ') + (done ? '' : ' (the rest stayed shut)'); }
+// the card's little time picture: one lane per valve, a dot with its number at the moment it opened (an X: stayed shut). His row, then the wanted one
+function seqTimeHTML(r, rt){ const ts = rt.seqTs; if (!ts) return ''; const gap = Math.max(2, r.gap || 1), K = 12, X0 = 52, W = 224, n = ts.length;
+  const lane = (y0, arr, lbl) => `<text x="2" y="${y0 + n*8}" font-size="11" font-weight="700" fill="#2b1a00">${lbl}</text>` + arr.map((t, i) => { const y = y0 + 8 + i*16;
+    return `<line x1="${X0}" y1="${y}" x2="${W - 4}" y2="${y}" stroke="#c9b27a" stroke-width="1"/>` + (t == null ? `<text x="${W - 14}" y="${y + 5}" font-size="14" fill="#c62a1a">&#10008;</text>`
+      : `<circle cx="${Math.min(W - 14, X0 + 8 + t*K)}" cy="${y}" r="7.5" fill="#6dff5a" stroke="#1f5a12" stroke-width="2"/><text x="${Math.min(W - 14, X0 + 8 + t*K)}" y="${y + 4}" font-size="10" font-weight="700" text-anchor="middle" fill="#123a0a">${i + 1}</text>`); }).join('');
+  const h = n*16 + 10, svg = `<svg width="${W}" height="${2*h + 4}" viewBox="0 0 ${W} ${2*h + 4}" aria-hidden="true">` + lane(0, ts, SEQ_TIME_YOU) + lane(h + 4, ts.map((_, i) => i*gap*2), SEQ_TIME_WANT) + '</svg>';
+  return `<span class="seqTime" style="display:block;margin:4px 0 0">${svg}</span>`; }
+// a shut valve: the way to it (his pieces and the old groove), how far the power got along it, and where it stopped
+function seqRoute(r, i){ const S2 = A.ship || {parts:{}}, gr = new Set((S2.parts.fuelGroove || []).map(q => q.join())), b = r.box, [sx, sy] = r.inputs[0], [vx, vy] = r.out[i];
+  const ok = (x, y) => { if (x <= b.x0 || x >= b.x1 || y <= b.y0 || y >= b.y1) return false; const c = at(x, y); return gr.has(x + ',' + y) ? !c || !c.locked : !!c && !c.locked && ['dust', 'repeater'].includes(c.t); };
+  const prev = new Map([[sx + ',' + sy, null]]), q = [[sx, sy]]; let end = null;
+  while (q.length && !end){ const [x, y] = q.shift(); for (const [dx, dy] of DIRS){ const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (prev.has(k) || !ok(nx, ny)) continue; prev.set(k, x + ',' + y);
+      if (Math.abs(nx - vx) + Math.abs(ny - vy) === 1){ end = k; break; } q.push([nx, ny]); } }
+  if (!end) return null; const path = []; for (let k = end; k && k !== sx + ',' + sy; k = prev.get(k)) path.unshift(k.split(',').map(Number)); return path; }
+function seqStopFind(r, rt, i){ const path = seqRoute(r, i); if (!path) return null; const got = rt.pwSeen || new Set(), [vx, vy] = r.out[i];
+  const k = path.findIndex(([x, y]) => !got.has(x + ',' + y)); if (k >= 0) return {kind:'gap', path, upTo:k, cell:path[k], valve:i};
+  // power reaches the square beside the valve, and the valve stays shut: that END does not point INTO it. The dust it bends to: RED
+  const [tx, ty] = path[path.length - 1], T = at(tx, ty), dv = DIRS.findIndex(([dx, dy]) => tx + dx === vx && ty + dy === vy), before = path[path.length - 2] || r.inputs[0];
+  let bend = null; if (T && T.t === 'dust' && T.pts) for (let d = 0; d < 4 && !bend; d++){ if (d === dv || !T.pts[d]) continue; const nx = tx + DIRS[d][0], ny = ty + DIRS[d][1], n = at(nx, ny); if (n && !n.locked && n.t === 'dust' && !(nx === before[0] && ny === before[1])) bend = [nx, ny]; }
+  return {kind:'bend', path, upTo:path.length, cell:bend || [tx, ty], valve:i}; }
+function seqStopClear(){ if (SEQ_STOP.mk){ decorRoot.remove(SEQ_STOP.mk); SEQ_STOP.mk = null; } SEQ_STOP.cell = null; SEQ_STOP.sig = null; }
+function seqStopShow(r, rt, st){ seqStopClear(); if (!st) return;
+  const run = st.path.slice(0, st.upTo); [r.inputs[0], ...run].forEach((c, k) => setTimeout(() => { if (A.on && A.rt && A.rt.room === r) burst(cellPos(...c).setY(floorAt(...c) + .2), 0xff3a2a, reduceMotion ? 3 : 8); }, k*140));
+  const mk = st.kind === 'gap' ? targetMarkMesh(st.cell, true) : takeMark(st.cell); decorRoot.add(mk); SEQ_STOP.mk = mk; SEQ_STOP.cell = st.cell.slice(); SEQ_STOP.kind = st.kind; SEQ_STOP.sig = buildSig(r);
+  setTimeout(() => { if (A.on && A.rt && A.rt.room === r) burst(cellPos(...st.cell).setY(floorAt(...st.cell) + .3), 0xffe14a, reduceMotion ? 4 : 14); }, (run.length + 1)*140);
+  hintLook(st.cell); SEQ_STOP.log.push({room:r.id, kind:st.kind, cell:st.cell.slice(), valve:st.valve + 1, upTo:st.upTo, at:A.clock || 0}); if (SEQ_STOP.log.length > 10) SEQ_STOP.log.shift(); }
+function seqStopFrame(r){ if (!SEQ_STOP.mk) return; if (!A.rt || A.rt.room !== r || A.solved.has(r.id) || buildSig(r) !== SEQ_STOP.sig){ seqStopClear(); return; } targetMarkPulse(SEQ_STOP.mk); }
+// (bay 34 round 3, a1n34-impatient4 s22-45: "the Look! arrow went away when I tapped Barold's box", and the YELLOW square was low behind
+// him for 23 actions. While the mark is up and off your screen, the Look! arrow points at it: it comes back after Barold's box, after its
+// offers run out, after you turn away from it again: every frame, beside beatsFrame)
+function seqStopLookFrame(){ if (!SEQ_STOP.mk) return; const r = A.rt && A.rt.room; if (!r || r.check !== 'seq' || A.solved.has(r.id)) return;
+  const c = seqStopLook(), b = BEAT.cur; if (!c || !A.on || CINE.on || (b && (b.dlg || (b.target === SEQ_STOP.v && !b.seen)))) return;   // (Barold's line looking at something waits; the room's goal nudge gives way)
+  if ((A.clock || 0) - (SEQ_STOP.lookAt ?? -1e9) < 500) return; SEQ_STOP.lookAt = A.clock || 0; seqStopBeat(); }
+function seqStopLook(){ const c = SEQ_STOP.cell; if (!SEQ_STOP.mk || !c || !inFP()) return null; const v = cellPos(...c); v.y = floorAt(...c) + .3; return playerSees(v.x, v.y, v.z, .7) ? null : c; }
+function seqStopBeat(){ const c = SEQ_STOP.cell; if (!c) return null; const v = cellPos(...c); v.y = floorAt(...c) + .3; SEQ_STOP.v = v; beatEnd(); return beatStart('hint:sq', v, {maxOffers:2, still:true}); }
+// a tap on Look! while the mark is off your screen turns you to it, every time (impatient4 s42-43: "tapping Look! did nothing")
+function seqStopLookTap(){ if (!seqStopLook() || CINE.on) return false; const b = seqStopBeat(); b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; SEQ_STOP.taps = (SEQ_STOP.taps || 0) + 1; return true; }
 function checkSeq(r, rt){
   const inp = pressedAt(...r.inputs[0]), lits = r.out.map(([x, y]) => outLit(x, y)), sig = buildSig(r), gap = r.gap || 1;
+  seqStopFrame(r);
   const was = rt.prevLits || lits; rt.prevLits = lits;   // (dust is instant: valve 1 can open on the very tick the button goes down, so look at the tick before)
-  if (inp && !rt.prevIn){ rt.t0 = was.some(Boolean) ? null : S.tick; rt.ts = lits.map(() => null); rt.sig0 = sig; if (was.some(Boolean) && !rt.openSaid){ rt.openSaid = true; sfx.nope(); baroldHelp('A valve is ALREADY open before you press the button. They should all start closed!', 8000); } }
+  if (inp && !rt.prevIn){ rt.t0 = was.some(Boolean) ? null : S.tick; rt.ts = lits.map(() => null); rt.sig0 = sig; rt.pwSeen = new Set(); rt.quiet = 0; if (was.some(Boolean) && !rt.openSaid){ rt.openSaid = true; sfx.nope(); baroldHelp('A valve is ALREADY open before you press the button. They should all start closed!', 8000); }
+    if (rt.t0 != null){ seqStopClear(); rt.watch = true; renderCard(); } }   // (round 2: answered at once: the card says watch)
   rt.prevIn = inp;
   if (rt.t0 == null) return;
-  if (sig !== rt.sig0){ rt.t0 = null; if (!rt.lateSaid){ rt.lateSaid = true; sfx.nope(); baroldHelp('You changed the wires in the middle! Build it first, THEN press the button and watch.', 8000); } return; }
-  lits.forEach((v, i) => { if (v && rt.ts[i] == null) rt.ts[i] = S.tick; });
+  if (sig !== rt.sig0){ rt.t0 = null; rt.watch = false; renderCard(); if (!rt.lateSaid){ rt.lateSaid = true; sfx.nope(); baroldHelp('You changed the wires in the middle! Build it first, THEN press the button and watch.', 8000); } return; }
+  { const b = r.box; for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++){ const c = at(x, y), k = x + ',' + y; if (!seqReached(c) || rt.pwSeen.has(k)) continue; rt.pwSeen.add(k); burst(cellPos(x, y).setY(floorAt(x, y) + .2), 0xff3a2a, reduceMotion ? 2 : 5); } }   // (every piece the power reaches sparks the moment it does)
+  lits.forEach((v, i) => { if (v && rt.ts[i] == null){ rt.ts[i] = S.tick; const [x, y] = r.out[i]; burst(cellPos(x, y).setY(floorAt(x, y) + 1.4), 0x6dff5a, reduceMotion ? 4 : 12); } });
+  rt.quiet = rt.stable ? (rt.quiet || 0) + 1 : 0;
   const done = rt.ts.every(t => t != null);
-  if (!done && S.tick - rt.t0 <= 60) return;
-  const ts = rt.ts; rt.t0 = null;
-  const order = ts.map((t, i) => [t, i]).filter(([t]) => t != null).sort((a, b) => a[0] - b[0]);
-  rt.seqText = order.map(([, i]) => i + 1).join(', ') + (done ? '' : ' (the rest stayed shut)'); renderCard();
-  if (!done){ plogEvent('wrong'); sfx.nope(); baroldHelp(`Valve ${ts.findIndex(t => t == null) + 1} didn't open at all! Follow its wire: does the power get there?`, 8000); return; }
+  if (!done && S.tick - rt.t0 <= 60 && (inp || rt.quiet < 10)) return;   // (the room still for 1 s with the button back up: nothing more is coming)
+  const ts = rt.ts; rt.t0 = null; rt.watch = false;
+  rt.seqTs = ts.map(t => t == null ? null : t - Math.min(...ts.filter(q => q != null)));
+  rt.seqText = seqText(ts); renderCard();
+  const same = seqGroups(ts).find(v => v.length > 1);
+  if (!done){ plogEvent('wrong'); sfx.nope(); const i = ts.findIndex(t => t == null), st = seqStopFind(r, rt, i); seqStopShow(r, rt, st);
+    baroldHelp(st ? (st.kind === 'gap' ? SEQ_STOP_GAP : SEQ_STOP_BEND)(i + 1) : `Valve ${i + 1} didn't open at all! Follow its wire: does the power get there?`, 8000);
+    if (same && !rt.sameSaid){ rt.sameSaid = true; setTimeout(() => { if (A.on && A.rt && A.rt.room === r && !A.solved.has(r.id)) showToast(SEQ_SAME(same[0], same[1])); }, 4500); }
+    return; }
   if (ts[0] < ts[1] && ts[1] < ts[2] && ts[1] - ts[0] >= gap && ts[2] - ts[1] >= gap){ solveRoom(r); return; }
   plogEvent('wrong'); sfx.nope(); sfx.blub();
   if (ts[0] === ts[1] && ts[1] === ts[2]) monkeySay('GLUG! All three opened at ONCE. Fuel everywhere! (Don\'t worry, it\'s very clean fuel.) It has to be 1, THEN 2, THEN 3.', 10000);
@@ -25299,14 +25431,16 @@ function intoPicHTML(){ const sq = (x, y, f, s2) => `<rect x="${x}" y="${y}" wid
 // bay 34 fix (a1g34-beeline1 s4-26: "nothing showed where the wire should go"): a bay can ask for its first green shape early (r.earlyWire: how
 // many). Only DUST, the squares nearest its switch, never the part the room teaches (the bay is his ALONE: where the waits go stays his).
 // 20 s in the bay with nothing done and none of his own dust down, no Hint 2: once a visit, the Look! arrow points at it
+// (round 2, a1m34-wobbly3 s7-12: after Barold's box he turned round 5 times not knowing where anything was, until it came at 20 s. r.earlyWireAt:
+// how long first; bay 34: 0, the moment his box has gone, with a chime and a burst on it, and Look! if it is out of sight)
 function earlyWireTick(r, rt){
-  if (A.act !== 1 || !L || rt.early || A.solved.has(r.id) || (L.hintLevel || 0) >= 2 || (rt.stuckT || 0) < 20000 || DLG.on || !$('#why').hidden || (L.ghosts || []).some(g => g.mesh && g.mesh.visible && !ghostFilled(g))) return;
-  const b = r.box; for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++){ const c = at(x, y); if (c && c.t === 'dust' && !c.locked) return; }
+  if (A.act !== 1 || !L || rt.early || A.solved.has(r.id) || (L.hintLevel || 0) >= 2 || (rt.stuckT || 0) < (r.earlyWireAt ?? 20000) || DLG.on || !$('#why').hidden || (L.ghosts || []).some(g => g.mesh && g.mesh.visible && !ghostFilled(g))) return;
+  if (ownDustIn(r)) return;   // (his own dust, not the room's old wire: bay 34 round 3, r.loose)
   const [sx, sy] = r.inputs[0], d = g => Math.abs(g.x - sx) + Math.abs(g.y - sy), take = r.sol.filter(g => g.t === 'dust' && !at(g.x, g.y)).sort((m, n) => d(m) - d(n)).slice(0, r.earlyWire); if (!take.length) return;
   rt.early = true; while (ghostRoot.children.length) ghostRoot.remove(ghostRoot.children[0]);
   L.ghosts = ghostLinks(take.map(g => Object.assign({key:true, early:true}, g)));
   L.ghosts.forEach(gh => { const m = buildMesh(Object.assign({lit:false, delay:1, dir:0, attach:-1, pw:15}, gh), 'hint'); m.position.copy(cellPos(gh.x, gh.y)); ghostRoot.add(m); gh.mesh = m; });
-  syncGhosts(); hintLook([take[0].x, take[0].y]); EARLY_GHOST.log.push({room:r.id, cells:take.map(g => [g.t, g.x, g.y]), at:A.clock || 0, after:L.hintLevel || 0}); if (EARLY_GHOST.log.length > 10) EARLY_GHOST.log.shift();
+  syncGhosts(); hintLook([take[0].x, take[0].y]); benchCall([take[0].x, take[0].y]); EARLY_GHOST.log.push({room:r.id, cells:take.map(g => [g.t, g.x, g.y]), at:A.clock || 0, after:L.hintLevel || 0}); if (EARLY_GHOST.log.length > 10) EARLY_GHOST.log.shift();
   showToast(r.earlyWireSay || EARLY_GHOST_SAY); }   // (bay34.earlyWire: the room's own line, script list 2026-12-22-2)
 function earlyGhostTick(r, rt){
   if (r.earlyWire) return earlyWireTick(r, rt);
@@ -31959,7 +32093,7 @@ window.__game = {
     trap(){ return A.apeTrapCut ? {t:A.apeTrapCut.t, said:A.apeTrapCut.said} : null; },
     sky(){ const c = A.apeSkyCap; return {far:camera.far, fogNear:scene.fog.near, fogFar:scene.fog.far, cap:c ? c.position.distanceTo(camera.position) : -1, capTop:c ? c.children[0].position.y : 0, stars:space.stars ? space.stars.material.opacity : 0, hemi:hemi.intensity, sun:sun.intensity, bg:'#' + scene.background.getHexString()}; },
     express(){ return {start:EXPRESS.start, tele:EXPRESS.tele, laid:piecesLaid(), ride:!!A.ride, rode:!!A.rode, teleT:A.teleT || 0, rt:A.ride ? A.ride.t : -1, cut:!!A.expressCut, cine:CINE.on}; }, skipRide(){ endRide(); },
-    carts(){ return (S.carts || []).map(k => ({x:k.x, y:k.y, t:k.t, v:k.v, room:k.room, rest:k.rest, home:k.home})); }, push(x, y){ return cartPush(x, y); },
+    carts(){ return (S.carts || []).map(k => ({x:k.x, y:k.y, t:k.t, v:k.v, room:k.room, rest:k.rest, home:k.home})); }, push(x, y){ return cartPush(x, y); }, cartGlow(){ const ks = S.carts || []; return (A.cartMeshes || []).map((m, i) => { let e = 0, w = 0; if (m) m.traverse(o => { const M = o.isMesh && o.material; if (!M || M.transparent) return; o.geometry.computeBoundingBox(); const z = o.geometry.boundingBox.getSize(new THREE.Vector3()), ar = z.x*z.y + z.y*z.z + z.x*z.z; w += ar; if (M.emissive) e += ar*M.emissiveIntensity*Math.max(M.emissive.r, M.emissive.g, M.emissive.b); }); const k = ks[i] || {}; return {room:k.room, x:k.x, y:k.y, glow:w ? +(e/w).toFixed(2) : 0, shown:!!(m && m.parent)}; }); }, cartPushes(){ return A.cartPushes || 0; }, funWayOut(){ const c = objectiveCell(); if (!c) return null; const p = funExitPath(c) || null; return {c, path:p ? p.map(v => cellAtWorld(v.x, v.z)) : null, rooms:p ? [...new Set(p.map(v => { const q = roomOf(...cellAtWorld(v.x, v.z)); return q ? q.id : 0; }))] : null}; }, cartFarN(){ return A.cartFarN || 0; }, cartTap(cx, cy){ return cartTap(cx, cy); },
     // a mine room's test drive: start lever OFF (the cart goes home), then ON; at a platform stop, power the platform and tap the cart
     exercise(id){ const r = ROOMS.find(q => q.id === id), lv = r && r.launchAt && at(...r.launchAt); if (!lv) return false; if (lv.on){ interact(lv); for (let i = 0; i < 20; i++) step(); } if (lv.t === 'button' && (S.carts || []).some(k => k.room === id && (k.x !== k.home[0] || k.y !== k.home[1]))){ interact(lv); for (let i = 0; i < 30; i++) step(); } interact(lv);
       let pushed = false; for (let i = 0; i < 260 && !A.solved.has(id); i++){ step();
@@ -32005,7 +32139,14 @@ window.__game = {
           return {x, y, look:(c && c.look) || '', mat:!mt ? 'none' : mt === M.lampGlass ? 'glass' : mt === M.lampOff ? 'crate' : mt === M.lampOn ? 'on' : mt === M.valveIron ? 'valve' : 'other', tall:+top.toFixed(2), lit:!!(c && c.lit)}; }),
         plates:(S2.parts.fuelPlates || []).map(p => { const m = p.m, h = m.geometry.parameters.height, a = scr(m.localToWorld(new THREE.Vector3(0, h/2, 0))), b = scr(m.localToWorld(new THREE.Vector3(0, -h/2, 0)));
           return {text:p.text, x:p.x, y:p.y, face:p.face, h:+(m.position.y - floorAt(p.x, p.y)).toFixed(2), px:Math.round(Math.abs(b.y - a.y)), on:a.in && b.in, sees:playerSees(m.position.x, m.position.y, m.position.z, 1)}; }),
-        groove:(S2.parts.fuelGroove || []).map(q => q.slice()), button:(() => { const [x, y] = r.inputs[0], c = cellPos(x, y); c.y = floorAt(x, y) + .3; return Object.assign(scr(c), {sees:playerSees(c.x, c.y, c.z, .8)}); })(),
+        btnPlate:(() => { const p = S2.parts.fuelBtnPlate; if (!p) return null; const m = p.m, h = m.geometry.parameters.height, a = scr(m.localToWorld(new THREE.Vector3(0, h/2, 0))), b = scr(m.localToWorld(new THREE.Vector3(0, -h/2, 0)));
+          return {text:p.text, x:p.x, y:p.y, px:Math.round(Math.abs(b.y - a.y)), on:a.in && b.in, sees:playerSees(m.position.x, m.position.y, m.position.z, 1)}; })(),
+        stop:SEQ_STOP.log.map(q => Object.assign({}, q)), stopMark:SEQ_STOP.mk ? {cell:SEQ_STOP.cell.slice(), kind:SEQ_STOP.kind, shown:!!SEQ_STOP.mk.parent} : null,
+        rt:(() => { const rt = A.rt && A.rt.room === r ? A.rt : null; return rt ? {watch:!!rt.watch, seqText:rt.seqText || '', seqTs:rt.seqTs || null, t0:rt.t0 ?? null} : null; })(), card:($('#card') || {}).innerHTML || '',
+        groove:(S2.parts.fuelGroove || []).map(q => q.slice()), button:(() => { const [x, y] = r.inputs[0], c = cellPos(x, y); c.y = floorAt(x, y) + .3; const g0 = cellGroups[y*NX + x], bb = new THREE.Box3(); if (g0) g0.traverse(o => { if (o.isMesh) bb.expandByObject(o); }); const top = g0 && !bb.isEmpty() ? bb.max.y - floorAt(x, y) : 0;
+          const t = cellPos(x, y); t.y = floorAt(x, y) + top - .1; const st = scr(t), sb = scr(c);
+          return Object.assign(scr(c), {sees:playerSees(c.x, c.y, c.z, .8), top:+top.toFixed(2), topSees:playerSees(t.x, t.y, t.z, .8), px:Math.round(Math.abs(sb.y - st.y)), walk:+(topAt(t.x, t.z) - floorAt(x, y)).toFixed(2)}); })(),
+        rep:BAY_REP.log.map(q => Object.assign({}, q)), arrow:(() => { const e = $('#beatArrow'); return e && !e.hidden ? e.textContent : ''; })(), beat:BEAT.cur ? {id:BEAT.cur.id, seen:!!BEAT.cur.seen} : null,
         seen:(x, y, h, over) => { const c = cellPos(x, y); c.y = floorAt(x, y) + (h || .5); return Object.assign(scr(c), {sees:playerSees(c.x, c.y, c.z, 1, !!over)}); }}; },
     a1fix3(){ const meshOf = (x, y) => { let m = null; const g0 = cellGroups[y*NX + x]; if (g0) g0.traverse(o => { if (!m && o.isMesh) m = o; }); return m; };
       return {lampLook:(x, y) => { const m = meshOf(x, y), mt = m && m.material; return !mt ? 'none' : mt === M.lampGlass ? 'glass' : mt === M.lampOff ? 'crate' : mt === M.lampOn ? 'on' : 'other'; },
@@ -32186,7 +32327,7 @@ window.__game = {
     elevAt(x, y){ return floorAt(x, y); }, slideAt(x, y){ const v = S.slide[y*NX + x]; return S.ladder[y*NX + x] ? 'L' : v >= 0 ? 'v<>^'[[3,1,0,2].indexOf(v)] || v : ' '; },
     zoo(){ const z = ZOO_RT; return {emp:z.visit ? {ph:z.visit.ph, pos:[z.visit.m.position.x, z.visit.m.position.z], cell:cellAtWorld(z.visit.m.position.x, z.visit.m.position.z), path:z.visit.path.slice(), sq:z.visit.sq.slice(), lean:+(z.visit.m.children[0] ? z.visit.m.children[0].rotation.x : 0).toFixed(2)} : null, visited:!!z.visited, clock:A.clock || 0, own:A.rt && A.rt.room ? !!ownPowerIn(A.rt.room) : null, open:!!z.open, out:z.out || 0, said:[...(z.said || [])], sardines:TROOP.bananas.length, lead:!!(TROOP.list[0] && TROOP.list[0].userData.crown), kinds:[...new Set(TROOP.list.map(m => m.userData.kind))], plaques:TROOP.plaques.map(m => m.userData.word).concat(z.plaque && z.plaque.parent ? [z.plaque.userData.word] : []), pit:pitDecorInfo(), door:(() => { const d = Object.values(PIT.doors)[0]; if (!d) return null; const [x, y] = cellAtWorld(d.position.x, d.position.z); return {x, y, rot:+d.rotation.y.toFixed(2)}; })()}; },
     troop(){ return {n:TROOP.list.length, shown:TROOP.list.filter(m => m.parent).length, parked:Object.fromEntries(Object.entries(TROOP.parked).map(([k, pk]) => [k, pk.list.filter(m => m.parent).length])), ids:TROOP.list.map(m => m.id), counter:id => CNT[id] ? CNT[id].lit.slice() : null, tags:TROOP.labels.map(l => l.text).concat(TROOP.plaques.map(m => m.userData.word)), room:TROOP.room && TROOP.room.id, inPen:A.rt && A.rt.inPen, launches:A.rt && A.rt.launches, hand:A.rt && A.rt.handLaunches, danceUntil:TROOP.danceUntil || 0, kinds:TROOP.list.map(m => m.userData.kind)}; },
-    get rooms(){ return ROOMS.map(r => ({say:r.say || null, bothPass:!!r.bothPass, faceAt:r.faceAt || null, extra:r.extra ? [...r.extra].map(i => [i % NX, (i / NX) | 0]) : null, mirror:!!r.mirror, launchAt:r.launchAt, cartsAt:r.cartsAt, bayAt:r.bayAt, keepGhost:!!r.keepGhost, again:r.again || null, platformAt:r.platformAt, journey:r.journey || JOURNEY[r.id], id:r.id, name:r.name, check:r.check, onGhost:!!r.onGhost, count:r.count, inputs:r.inputs || [], out:r.out || [], exit:r.exit, toilet:r.toilet, entry:r.entry, box:r.box, org:r.org || [r.box.x0 + 1, r.box.y0 + 1], sol:r.sol, naive:r.naive, after:r.after, tntAt:r.tntAt, quick:r.quick, fixed:r.fixed, loose:r.loose, chan:r.chan || [], torchSpot:r.torchSpot || null, gate:r.gate, play:!!r.play, why:r.why || null, playBeat:r.playBeat || null, diagFn:r.diagFn || null, wrong:r.wrong || null})); },
+    get rooms(){ return ROOMS.map(r => ({lookAfter:r.lookAfter || null, zone:r.zone || null, say:r.say || null, bothPass:!!r.bothPass, faceAt:r.faceAt || null, extra:r.extra ? [...r.extra].map(i => [i % NX, (i / NX) | 0]) : null, mirror:!!r.mirror, launchAt:r.launchAt, cartsAt:r.cartsAt, bayAt:r.bayAt, keepGhost:!!r.keepGhost, again:r.again || null, platformAt:r.platformAt, journey:r.journey || JOURNEY[r.id], id:r.id, name:r.name, check:r.check, onGhost:!!r.onGhost, count:r.count, inputs:r.inputs || [], out:r.out || [], exit:r.exit, toilet:r.toilet, entry:r.entry, box:r.box, org:r.org || [r.box.x0 + 1, r.box.y0 + 1], sol:r.sol, naive:r.naive, after:r.after, tntAt:r.tntAt, quick:r.quick, fixed:r.fixed, loose:r.loose, chan:r.chan || [], torchSpot:r.torchSpot || null, gate:r.gate, play:!!r.play, why:r.why || null, playBeat:r.playBeat || null, diagFn:r.diagFn || null, wrong:r.wrong || null})); },
     entryCell(id){ return entryOf(ROOMS.find(r => r.id === id)); },
     levGlow(){ return A.levGlow ? A.levGlow.userData.cell.slice() : null; },   // (the gold glow on a lever not yet found: test-act2-planet)
     breakAt(x, y){ const c = at(x, y); if (c) breakCell(c); return !at(x, y); },   // (a player's hold-to-break on that square: test-achievements' Penny Pincher)
@@ -32196,7 +32337,7 @@ window.__game = {
     pickCrystals(){ A.crystalsMesh.slice().forEach(m => { P.x = m.position.x; P.z = m.position.z; P.y = m.userData.baseY - 1.1; advFrame(16, 0); }); return A.crystals.size; },
     heartSolve(){ SHIP_ROOMS.forEach(r => A.solved.add(r.id)); shipVisuals(); HEART.levers.forEach(([x,y]) => { const c = at(x,y); if (!c.on) interact(c); }); syncVisuals(); },   // (a shortcut: all four machines fixed, then the LAUNCH lever)
     sockets(){ return SHIP_ROOMS.map(r => A.solved.has(r.id)); },
-    ship(){ return {rooms:SHIP_ROOMS.map(r => ({id:r.id, part:r.part, name:r.name, check:r.check, box:r.box, entry:r.entry, inside:entryOf(r), inputs:r.inputs, out:r.out, sol:r.sol, naive:r.naive, gap:r.gap, ped:r.ped, playBeat:r.playBeat || null, nudge:r.nudge || '', fixed:r.fixed})), corr:SHIP_CORR, door:SHIP_DOOR, lever:HEART.levers[0], countdown:A.countdown ? S.tick - A.countdown.t0 : null, reggieUp:!!A.reggieUp, seen:!!A.shipSeen}; },
+    ship(){ return {rooms:SHIP_ROOMS.map(r => ({id:r.id, part:r.part, name:r.name, check:r.check, box:r.box, entry:r.entry, inside:entryOf(r), inputs:r.inputs, out:r.out, sol:r.sol, naive:r.naive, gap:r.gap, ped:r.ped, playBeat:r.playBeat || null, nudge:r.nudge || '', fixed:r.fixed, give:r.give || [], loose:r.loose || []})), corr:SHIP_CORR, door:SHIP_DOOR, lever:HEART.levers[0], countdown:A.countdown ? S.tick - A.countdown.t0 : null, reggieUp:!!A.reggieUp, seen:!!A.shipSeen}; },
     seesCell(x, y, h){ stepFP(0); world.updateMatrixWorld(); camera.updateMatrixWorld(); const p = cellPos(x, y); p.y = floorAt(x, y) + h; const o = camera.position.clone(), d = p.clone().sub(o), len = d.length(); ray.set(o, d.normalize());   // (test-finale, Novice run 8: is that height of that cell in sight, past the blocks in front? glass is see-through)
       for (const q of ray.intersectObjects([cellRoot], true)){ if (q.distance >= len - .05) return true; const c = S.grid[q.object.userData.idx]; if (c && c.x === x && c.y === y) return true; if (c && c.t === 'glass') continue; return false; } return true; },
     legsWin(){ return A.legsWin ? {ph:A.legsWin.ph, t:A.legsWin.t, let:!!A.legsWin.let} : null; },   // (test-finale, Novice run 8: the legs fold while you watch)
