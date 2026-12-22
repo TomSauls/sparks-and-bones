@@ -5273,7 +5273,7 @@ function actOnce(cx, cy, mode, how){
   if ($('#toast').classList.contains('show') && (A.clock || 0) - (A.toastAt || 0) > 600) hideToast();   // (round 7, s0075-s0077: "Not touching!" stayed up over the glowing squares)
   if (!DLG.on && ($('#toast') || {}).textContent === TALK_CLOSED) hideToast();   // (forest fix round 25, forest-run25h s0030-s0032: "Talk closed..." sat on for three clicks; it goes with the next one)
   { const q = DLG.gone; if (!DLG.on && q && mode === 'use' && A.on && A.act === APE_ACT /* (integration: the forest's rule, in the forest; elsewhere touch's tap guard and the Legs' clicks: test-touch's short tap) */ && performance.now() - q.at < (A.rt && A.rt.room ? 1500 : 6000) && cx >= q.l - 8 && cx <= q.r + 8 && cy >= q.t - 8 && cy <= q.b + 8){ DLG.gone = null; return; } }   // a tap meant for a talk box that has just gone: nothing (forest fix round 13, forest-run13h s0064: it put dust down; round 14, forest-run14h s0023: outside a test, 6 s)
-  if (DLG.on && !dlgSoft()){ if (A.on && A.act === APE_ACT && mode === 'use' && !CINE.on && !A.apeCine && dlgFinish()){ const lv = inFP() ? leverOnRay(cx, cy, pick(cx, cy)) : null; if (lv && interact(lv)){ syncVisuals(); return; } tapQuiet(); if (!DLG.on) showToast(TALK_CLOSED, false, 2600); return; } dlgAdvance(); if (!DLG.on) tapQuiet(); return; }   // (forest fix round 11: in the forest a click on the world finishes the talk)   // (a click ON a lever while someone talks: the talk ends AND the lever flips, forest-run18h s0036; fix round 18)
+  if (DLG.on && !dlgThrough()){ if (A.on && A.act === APE_ACT && mode === 'use' && !CINE.on && !A.apeCine && dlgFinish()){ const lv = inFP() ? leverOnRay(cx, cy, pick(cx, cy)) : null; if (lv && interact(lv)){ syncVisuals(); return; } tapQuiet(); if (!DLG.on) showToast(TALK_CLOSED, false, 2600); return; } dlgAdvance(); if (!DLG.on) tapQuiet(); return; }   // (forest fix round 11: in the forest a click on the world finishes the talk)   // (a click ON a lever while someone talks: the talk ends AND the lever flips, forest-run18h s0036; fix round 18)
   if (mode === 'use' || mode === 'break'){ itemCardHide(); toastStale(); }   // (round 30, legs-run31h s0038 / s0043: the item card goes on a click on the world; an old line goes on your next go, never stays over what you do next)
   if (A.gRide){ rideTap(cx, cy); return; }   // Act 3's ghost train ride
   { const ol = $('#offLine'); if (mode === 'use' && ol && !ol.hidden){ const r = ol.getBoundingClientRect(); if (cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8){ tapQuiet(); return; } } }   // (a tap on the strip of someone's line is for the strip, never the floor under it: forest-run20h step 10 put dust down through it. Fix round 20)
@@ -5886,7 +5886,7 @@ function padRun(dt, now, press, lx, ly, rx, ry){
   padSneak = fp && now[PB.sneak];
   const face = press(PB.jump) || press(PB.sneak);
   // a face button first clears what's in the way (Barold talking, a card), like a click does
-  if (DLG.on && (face || (!dlgSoft() && (press(PB.use) || press(PB.brk))))){ dlgAdvance(); padEat = true; }
+  if (DLG.on && (face || (!dlgThrough() && (press(PB.use) || press(PB.brk))))){ dlgAdvance(); padEat = true; }
   else if (!$('#why').hidden && face){ closeCard(); padEat = true; }
   else {
     if (press(PB.use)) act(cx, cy, 'use');
@@ -19138,7 +19138,7 @@ function benchSocket(J){
 }
 // a hint's glowing square calls you where it is (a chime, a burst of light over it): your view is never turned (Tom's rule)
 /* (r9f: Hint 2's glowing square, and "Now YOU finish the wire", were out of view: the Look! arrow points at the square when it is off the screen. The view is not turned, and never during the split beat) */
-function hintLook(c){ if (!c || !A.on || !inFP() || SPLIT.on || SPLIT.pending) return; const v = cellPos(...c); v.y = floorAt(...c) + .3; if (playerSees(v.x, v.y, v.z, .7)) return; beatEnd('hint:sq'); beatStart('hint:sq', v, {maxOffers:2, still:true}); }
+function hintLook(c, point){ if (!c || !A.on || !inFP() || SPLIT.on || SPLIT.pending) return; const v = point ? point.clone() : cellPos(...c); if (!point){ v.y = floorAt(...c) + .3; if (playerSees(v.x, v.y, v.z, .7)) return; } beatEnd('hint:sq'); beatStart('hint:sq', v, {maxOffers:2, still:true}); }
 function benchCall(c){ if (!c) return; sfx.chime(); burst(cellPos(...c).setY(floorAt(...c) + .5), 0xffe14a, reduceMotion ? 4 : 14); }
 const BENCH_RECAP = 'The red block is a power SOURCE. It powers what it touches, and dust carries it further. No gaps! Next time: a lever. It goes CLICK.';   // (script 15a, S1; the recap line covers what rooms 1-2 built too, Novice run SAM 22 Oct: a working line for the script session)
 const BENCH_GOAL = 'Light Barold\'s reading lamp. Power must go from his red block INTO the lamp\'s socket. No gaps!';   // (PASTED, opening fix round 18: script-pass 17, 00be0c2) (his lamp has a socket on the side the power must reach)
@@ -20727,7 +20727,7 @@ function dlgAdvance(force){ if (!DLG.on) return false; if (DLG.shown < DLG.words
   if (beatWaiting()){ beatOffer(); return true; }
   DLG.i++; if (DLG.i >= DLG.q.length){ const d = DLG.done; dlgEnd(); d && d(); dlgNext(); return true; } dlgShow(); return true; }
 function dlgFrame(dt){ const dl = $('#dlg'); if (!DLG.on){ if (dl.classList.contains('fresh')) dl.classList.remove('fresh'); if (DLG.held && $('#why').hidden && !CARDQ.length){ DLG.held = false; dlgNext(); } return; } DLG.t += dt; DLG.age = (DLG.age || 0) + dt;
-  { const fr = dlgSoft() && DLG.age < 400 && performance.now() - (DLG.shownAt || 0) < 400;   // (real time too: forest fix round 7, forest-run7b step 202: a tap ON Barold's Free Build box, seconds after it came up, went through and placed dust)
+  { const fr = dlgThrough() && DLG.age < 400 && performance.now() - (DLG.shownAt || 0) < 400;   // (real time too: forest fix round 7, forest-run7b step 202: a tap ON Barold's Free Build box, seconds after it came up, went through and placed dust)
     if (dl.classList.contains('fresh') !== fr) dl.classList.toggle('fresh', fr); }   // (a soft box that has just come up lets a click through to the world: it popped up under the tester's build click in Free Build and ate it, fix round 1)
   if (DLG.shown >= DLG.words.length && $('#dlgMore').hidden && (dlgReady() || ($('#dlgWait') && $('#dlgWait').hidden))) dlgMoreSet();   // (it can be moved on now: the arrow takes the bar's place)
   if (DLG.shown < DLG.words.length){ const want = dlgSentEnd(DLG.words, Math.min(DLG.words.length, 1 + Math.floor(DLG.t / TYPE_MS))); if (want !== DLG.shown){ DLG.shown = want; $('#dlgTxt').textContent = DLG.words.slice(0, want).join(' '); } if (DLG.shown >= DLG.words.length){ dlgMoreSet(); DLG.t = 0; } }
@@ -20738,6 +20738,10 @@ function dlgNudge(on){ const el = $('#dlg'); if (!el) return; el.classList.toggl
 // a "soft" box (Barold telling you something while you play): it's in the dialogue box so you can't miss it, but clicks in the world still build;
 // a tap on the box itself (or a face button, Enter) skips it, and it moves on by itself
 function dlgSoft(){ return DLG.on && !!(DLG.q && DLG.q.soft); }
+// a host's room hello (captainHello: the Captain, the Scribe, Digby...) lets taps on the world through like a soft box: it comes up 0.9 s after you
+// walk in, often under your first tap, and took every tap on the room as a press on the box (the rest of the line, then "not yet"), so the
+// first taps in a fresh room did nothing (STATE 21 Dec, 'lever fix 1'; r219A-impatient4 s1). It still waits its full time and a tap ON it moves it on
+function dlgThrough(){ return dlgSoft() || (DLG.on && !!DLG.hello); }
 // a click on the world, or the Hint button, while a talk box is up (forest fix round 11, forest-run11hb steps 115-120: a click on the POKE
 // lever and two Hint presses did nothing while Dr Zest's and Barold's boxes were up; the hint card was hidden under the talk). The talk
 // finishes at once (each line's step and its done step still happen, a story beat it waited on is marked missed) and the box goes.
@@ -20818,7 +20822,7 @@ function beatArrow(p){
   let el = BEATEL; if (!p) p = NEXT_POINT.want; if (!p){ if (el && !el.hidden) el.hidden = true; return; }   // (no story beat: the NEXT green shape's arrow, while it is off the screen: nextPointFrame)
   if (!el){ el = BEATEL = document.createElement('div'); el.id = 'beatArrow'; el.setAttribute('aria-live', 'polite'); el.setAttribute('role', 'button'); document.body.appendChild(el);
     // a tap on "Look!" turns your view that way (you asked: Novice run 8, s0076, he tapped it and nothing happened)
-    el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); if (seqStopLookTap()) return; if ((!BEAT.cur || BEAT.cur.seen) && NEXT_POINT.want && NEXT_POINT.look){ hintLook(NEXT_POINT.look); if (BEAT.cur){ BEAT.cur.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; } return; } const b = BEAT.cur; if (!b || b.seen || !inFP() || CINE.on) return; b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; }); }
+    el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); if (seqStopLookTap()) return; if ((!BEAT.cur || BEAT.cur.seen) && NEXT_POINT.want && NEXT_POINT.look){ hintLook(NEXT_POINT.look, NEXT_POINT.want); if (BEAT.cur){ BEAT.cur.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; } return; } const b = BEAT.cur; if (!b || b.seen || !inFP() || CINE.on) return; b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; }); }
   const off = Math.atan2(Math.sin(Math.atan2(-(p.x - P.x), -(p.z - P.z)) - P.yaw), Math.cos(Math.atan2(-(p.x - P.x), -(p.z - P.z)) - P.yaw)), left = off > 0;
   const t = left ? '◀ Look!' : 'Look! ▶'; if (el.textContent !== t){ el.textContent = t; el.className = left ? 'left' : 'right'; }
   el.hidden = false;
@@ -23525,12 +23529,13 @@ function teleDoorPoint(){ const r = A.rt && A.rt.room; if (!A.on || A.act !== AP
 // over from inside the room pointed him back down the stairs). From the moment a test is passed on this visit until he is in the next one, a
 // gold beam stands on the next thing to walk to (the far door; then the next lantern AHEAD on the way; with no lanterns the next door), seen
 // through walls, and while it is off the screen the Look! arrow points to it at once. Your view still never turns by itself
+// (round 6, a2r217-wanderer3 s14-40: the Crystal Mine's rooms are zone 'mine', the cue was armed only in the forest's: no beam at all there)
 const EXIT_CUE = {id:0, mesh:null, at:null};
 function exitCueSpot(r){
   const me = cellAtWorld(P.x, P.z), here = roomOf(...me), far = c => Math.hypot(me[0] - c[0], me[1] - c[1]) > 2.2;
   const door = c => { const p = cellPos(...c); return new THREE.Vector3(p.x, floorAt(...c) + 1.6, p.z); };
   if (here === r && r.exit && (APE_TELE[r.id] !== undefined || far(r.exit))) return door(r.exit);
-  const nx = ROOMS.find(q => q.zone === 'inst' && !A.solved.has(q.id)); if (!nx) return null;
+  const nx = r.zone === 'mine' ? ROOMS.slice(ROOMS.indexOf(r) + 1).find(q => !A.solved.has(q.id)) : ROOMS.find(q => q.zone === 'inst' && !A.solved.has(q.id)) || ROOMS.find(q => !A.solved.has(q.id)); if (!nx) return null;
   const ch = (A.apeTestLan || []).find(c => c.to === nx.id && c.g && c.g.visible), wy = ch && APE_WAYS[ch.way];
   if (wy && wy.cells){ const cs = wy.cells.filter(c => c.kind !== 'vine'), y = P.y; let i = 0, bd = 1e9;
     cs.forEach((c, k) => { const q = cellPos(c.x, c.y), d = Math.hypot(q.x - P.x, q.z - P.z) + 2*Math.abs(c.e - y); if (d < bd){ bd = d; i = k; } });
@@ -23538,7 +23543,7 @@ function exitCueSpot(r){
   return nx.entry && far(nx.entry) ? door(nx.entry) : null; }
 // null: no cue now; else {at: the target, want: the target while it is off the screen}
 function exitCueFrame(){ const E = EXIT_CUE, rt = A.rt, r0 = rt && rt.room, on = A.on && A.act === APE_ACT;
-  if (on && r0 && r0.zone === 'inst'){ if (!A.solved.has(r0.id)){ rt.cueArm = true; E.id = 0; } else if (rt.cueArm){ rt.cueArm = false; E.id = r0.id; if (BEAT.cur && !BEAT.cur.dlg) beatEnd(); } }
+  if (on && r0){ if (!A.solved.has(r0.id)){ rt.cueArm = true; E.id = 0; } else if (rt.cueArm){ rt.cueArm = false; E.id = r0.id; if (BEAT.cur && !BEAT.cur.dlg) beatEnd(); } }
   const r = on && E.id && A.solved.has(E.id) && ROOMS.find(q => q.id === E.id), t = r && inFP() && !CINE.on && !A.apeCine ? exitCueSpot(r) : null; E.at = t;
   if (!E.mesh && t){ const m = new THREE.Mesh(new THREE.BoxGeometry(.4, 5, .4), new THREE.MeshBasicMaterial({color:0xffe27a, transparent:true, opacity:.4, depthWrite:false, depthTest:false, side:THREE.DoubleSide})); m.raycast = () => {}; m.userData.exitBeam = true; m.renderOrder = 9; E.mesh = m; }
   if (E.mesh){ if (t && E.mesh.parent !== decorRoot) decorRoot.add(E.mesh); E.mesh.visible = !!t; }
@@ -23547,16 +23552,19 @@ function exitCueFrame(){ const E = EXIT_CUE, rt = A.rt, r0 = rt && rt.room, on =
   if (BEAT.cur && BEAT.cur.id === 'hint:sq' && !BEAT.turn) beatEnd('hint:sq');   // (his tap's turn over: the arrow follows the live target, never where it was)
   const up = DLG.on && !dlgSoft() || !$('#why').hidden;
   return {at:t, want:up || playerSees(t.x, t.y, t.z, .7, false, true) ? null : t}; }
+// (round 6, a2r223-wanderer3 s4-8: tucked in a corner, the Look! tap turned him to a green shape behind a tree trunk's wall: a brown wall
+// again, the arrow still up, and no tap could do more. A pointed-at beam that a wall hides is drawn through it; facing it, the arrow goes)
+function beamThrough(m, v){ m.renderOrder = 9; m.material.depthTest = !(playerSees(v.x, v.y, v.z, 1.1, false, true) && !playerSees(v.x, v.y, v.z, 1.1)); }
 function nextPointFrame(){ const N = NEXT_POINT, g = nextShape(); N.g = g;
-  if (!N.mesh && g){ const m = new THREE.Mesh(new THREE.BoxGeometry(.68, 3.6, .68), new THREE.MeshBasicMaterial({color:0x5dff8a, transparent:true, opacity:.4, depthWrite:false, side:THREE.DoubleSide})); m.raycast = () => {}; m.userData.nextPoint = true; decorRoot.add(m); N.mesh = m; }
-  if (N.mesh) N.mesh.visible = !!g;
+  if (!N.mesh && g){ const m = new THREE.Mesh(new THREE.BoxGeometry(.68, 3.6, .68), new THREE.MeshBasicMaterial({color:0x5dff8a, transparent:true, opacity:.4, depthWrite:false, side:THREE.DoubleSide})); m.raycast = () => {}; m.userData.nextPoint = true; N.mesh = m; }
+  if (N.mesh){ if (g && N.mesh.parent !== decorRoot) decorRoot.add(N.mesh); N.mesh.visible = !!g; }   // (re-added: a new game or act empties decorRoot, and the green beam never came back)
   const k0 = keyPointFrame(!!g), out = exitCueFrame();
   if (!g && !k0 && out){ N.look = cellAtWorld(out.at.x, out.at.z); N.want = out.want; N.key = ''; if (!BEAT.cur) beatArrow(null); return; }
   if (!g){ const lan = !k0 && (teleDoorPoint() || lanternPoint()); N.look = k0 || (lan ? cellAtWorld(lan.x, lan.z) : null); N.want = k0 ? (q => new THREE.Vector3(q.x, floorAt(...k0) + .3, q.z))(cellPos(...k0)) : lan || null; N.key = ''; if (!BEAT.cur) beatArrow(null); return; }
   N.look = [g.x, g.y];
   const p = cellPos(g.x, g.y), fy = floorAt(g.x, g.y); N.mesh.position.set(p.x, fy + 2.1, p.z); N.mesh.material.opacity = reduceMotion ? .4 : .25 + .25*Math.abs(Math.sin((A.clock || 0)*.005));
   const k = g.t + '@' + g.x + ',' + g.y; if (k !== N.key){ N.key = k; N.log.push({k, at:A.clock || 0}); if (N.log.length > 12) N.log.shift(); }
-  const v = new THREE.Vector3(p.x, fy + .3, p.z); N.want = playerSees(v.x, v.y, v.z, .8) ? null : v;
+  const v = new THREE.Vector3(p.x, fy + .3, p.z); beamThrough(N.mesh, v); N.want = playerSees(v.x, v.y, v.z, .8, false, true) ? null : v;
   if (!BEAT.cur) beatArrow(null); }
 // THE KEYS STILL TO TRY (fresh children on b4b2da3, one cause: a2r204 s3-6 the other key behind him, a2r205 s8-17 behind the machine,
 // a2r208 s11-13 no lever in sight after his torch, a2r209 s14-27 MOON not found, the Hint said "flip each lever" and not where). In EVERY
@@ -23586,11 +23594,11 @@ function keyPointFrame(building){
     const tried = rt.handled || new Set(), demo = DLG.on && DLG.why;   // (handled: flipped by hand this visit, interact; the watch-me demo and the rooms' own shows move levers too)
     if (!demo && !building && !(L && L.ghosts.some(g => g.keep && g.mesh && g.mesh.parent && g.mesh.visible && !(at(g.x, g.y) && at(g.x, g.y).t === g.t))) && (!r.buildFirst || bfIn(r))) show = r.inputs.filter(q => !tried.has(q[0] + ',' + q[1])); }
   while (E.meshes.length < show.length){ const m = new THREE.Mesh(new THREE.BoxGeometry(.5, 2.6, .5), new THREE.MeshBasicMaterial({color:0xffd23a, transparent:true, opacity:.35, depthWrite:false, side:THREE.DoubleSide})); m.raycast = () => {}; m.userData.keyPoint = true; m.visible = false; E.meshes.push(m); }
-  E.meshes.forEach((m, i) => { const q = show[i]; m.visible = !!q; if (!q) return; if (m.parent !== decorRoot) decorRoot.add(m); const p = cellPos(...q); m.position.set(p.x, floorAt(...q) + 2.5, p.z); m.material.opacity = reduceMotion ? .4 : .25 + .25*Math.abs(Math.sin((A.clock || 0)*.005)); });
+  E.meshes.forEach((m, i) => { const q = show[i]; m.visible = !!q; if (!q) return; if (m.parent !== decorRoot) decorRoot.add(m); const p = cellPos(...q); m.position.set(p.x, floorAt(...q) + 2.5, p.z); m.material.opacity = reduceMotion ? .4 : .25 + .25*Math.abs(Math.sin((A.clock || 0)*.005)); beamThrough(m, p.setY(floorAt(...q) + 1)); });
   E.cells = show.map(q => q.slice()); if (!show.length || !inFP() || CINE.on || A.apeCine) return null;
   const me = cellAtWorld(P.x, P.z), near = show.slice().sort((a, b) => Math.hypot(a[0] - me[0], a[1] - me[1]) - Math.hypot(b[0] - me[0], b[1] - me[1]))[0]; E.next = near;
   if ((DLG.on && !dlgSoft()) || (r.play && !r.inputs.some(([x, y]) => rt.handled && rt.handled.has(x + ',' + y)))) return null;   // (a test you only play, nothing flipped yet: you are reading the room, no arrow)
-  if (show.some(([x, y]) => { const p = cellPos(x, y); return playerSees(p.x, floorAt(x, y) + 1, p.z, .9); })) return null;
+  if (show.some(([x, y]) => { const p = cellPos(x, y); return playerSees(p.x, floorAt(x, y) + 1, p.z, .9, false, true); })) return null;
   const said = A.leverWhereSaid || (A.leverWhereSaid = new Set()); if (!said.has(r.id) && !BEAT.cur && $('#why').hidden){ said.add(r.id); showToast(LEVER_WHERE_SAY); }
   return near; }
 // a2 fix 1 (a2r225 s49-70: 21 actions after the pass, out of the wrong side, never saw the white-green lantern). A passed Act 2 room whose
@@ -32775,7 +32783,7 @@ window.__game.ui = {
   numbers(){ if (SYNC.on) syncVisuals(); let zero = 0, more = 0; cellRoot.traverse(o => { if (o.isSprite && o.visible && numMats.includes(o.material)){ if (o.material === numMats[0]) zero++; else more++; } }); return {zero, more, on:!!S.numbers, depth:numMats.filter(Boolean).every(m => m.depthTest !== false)}; },
   youMark(){ const m = A.youMark; if (!m || !m.visible) return null; return {frac:+m.scale.y.toFixed(3), px:Math.round(m.scale.y*window.innerHeight), op:m.material.opacity, up:+(m.position.y - P.y).toFixed(2)}; },   // (sizeAttenuation off: scale.y is about its share of the view's height)
   carts(){ return (S.carts || []).map((k, i) => { const m = (A.cartMeshes || [])[i]; return {room:k.room, x:k.x, y:k.y, v:k.v, at:m ? [m.position.x, m.position.y, m.position.z] : null}; }); },
-  exitBeam(){ const m = EXIT_CUE.mesh; return m && m.visible && m.parent ? {x:m.position.x, y:m.position.y, z:m.position.z} : null; }, crumbs(){ return A.wf ? A.wf.crumbs.map(m => [m.position.x, m.position.y, m.position.z]) : []; }, crumbsSeen(){ return A.wf ? A.wf.crumbs.map(crumbSeen) : []; }, crumbInfo(){ return A.wf ? A.wf.crumbs.map(m => ({cell:cellAtWorld(m.position.x, m.position.z), x:m.position.x, y:m.position.y, z:m.position.z, pi:m.userData.pi, arc:!!m.userData.arc, corner:!!m.userData.corner, seen:crumbSeen(m)})) : []; }, sees(x, y, z, f){ return playerSees(x, y, z, f); }, wf(){ const W = A.wf || {}; return {said:W.said, forced:W.forced, t:W.t, n:(W.crumbs || []).length}; },
+  nextBeam(){ const m = NEXT_POINT.mesh; return m && m.visible && m.parent ? {x:m.position.x, y:m.position.y, z:m.position.z, through:!m.material.depthTest} : null; }, exitBeam(){ const m = EXIT_CUE.mesh; return m && m.visible && m.parent ? {x:m.position.x, y:m.position.y, z:m.position.z} : null; }, crumbs(){ return A.wf ? A.wf.crumbs.map(m => [m.position.x, m.position.y, m.position.z]) : []; }, crumbsSeen(){ return A.wf ? A.wf.crumbs.map(crumbSeen) : []; }, crumbInfo(){ return A.wf ? A.wf.crumbs.map(m => ({cell:cellAtWorld(m.position.x, m.position.z), x:m.position.x, y:m.position.y, z:m.position.z, pi:m.userData.pi, arc:!!m.userData.arc, corner:!!m.userData.corner, seen:crumbSeen(m)})) : []; }, sees(x, y, z, f){ return playerSees(x, y, z, f); }, wf(){ const W = A.wf || {}; return {said:W.said, forced:W.forced, t:W.t, n:(W.crumbs || []).length}; },
   looks(){ const info = m => { if (!m) return null; const cols = [], arrows = [], ops = []; let box = false; m.traverse(o => { if (o.userData.hintBox) box = true; if (o.userData.faceArrow) o.traverse(q => { if (q.isMesh) arrows.push(q.material.color.getHex()); }); else if (o.isMesh && !o.parent.userData.faceArrow && o.material && !Array.isArray(o.material) && o.material.color){ cols.push(o.material.color.getHex()); ops.push(+o.material.opacity.toFixed(3)); } }); return {cols, arrows, ops, box, y:+m.position.y.toFixed(3)}; };
     return {ghost:L && L.ghosts && L.ghosts[0] ? info(L.ghosts[0].mesh) : null, preview:info(previewRoot.children[0])}; },
 };
