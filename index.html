@@ -147,6 +147,7 @@ body.dlgOn #hand{visibility:hidden;}   /* the held item drew over the talk box a
 #card .blinks svg{width:24px;height:24px;}
 #card .note .seqTime svg{width:100%;height:auto;max-width:160px;margin:0;}   /* (a1q34-wanderer6 s5-18: the Fuel Valves' picture under "Last try" was squeezed to the chart icons' 20px: faint specks) */
 #card{max-height:52vh;overflow:auto;}
+#card:has(.seqTime){order:1;}   /* (bay 34 polish 2: with its picture the card is tall: it stands at the right edge, after the gem counter, never over the button in the middle) */
 #objArrow{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6));animation:objp 1.2s ease-in-out infinite alternate;}
 #objArrow svg{width:100%;height:100%;}
 @keyframes objp{from{opacity:.75}to{opacity:1}}
@@ -7078,7 +7079,7 @@ const TEMPLE_ROOMS = [
     loose:[D(3,6),D(4,6),D(5,6),D(6,6),D(7,6),D(8,6),D(8,5),D(8,4),D(8,3),D(7,3),D(7,2),D(7,1)],
     goal:'Power comes out of the arrow on a wire\'s END. Make that arrow point INTO the lamp.',
     hello:'The wire touches the lamp, and the lamp is STILL asleep. Rude. Which way is the END of the wire pointing? Look for its arrow.',
-    hint:'Touching isn\'t enough: power comes out of the END, like an arrow. Pick up the dust at the turn, so it points INTO the lamp.',
+    hint:'Touching isn\'t enough: power comes out of the END, like an arrow. Pick up the wire\'s corner square. Then it points INTO the lamp.',
     win:'END points IN, power goes IN! A wire PAST a lamp? Nothing. Follow the power: it stopped at the turn. THAT was the broken bit.',
     mc:'Same in Minecraft: dust only powers what its END points into. A line of dust running past a lamp won\'t light it.',
     sol:[K('air',7,3)] },
@@ -19854,7 +19855,7 @@ function partNames(r){ return (r.fixed || []).filter(f => PART_NAMES[f.t]).map(f
 const PEEK_TEX = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#fff6c0'; g.strokeStyle = '#7a5410'; g.lineWidth = 2;
   g.beginPath(); [[16, 1], [20, 12], [31, 16], [20, 20], [16, 31], [12, 20], [1, 16], [12, 12]].forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); g.stroke(); return new THREE.CanvasTexture(c); })();
 function roomPeek(r){
-  (A.peeks || []).forEach(m => decorRoot.remove(m)); A.peeks = []; A.gapSparks = []; A.peekJob = null;   seqStopClear();   // (bay 34 round 2: a stop mark stays in its own room)
+  (A.peeks || []).forEach(m => decorRoot.remove(m)); A.peeks = []; A.gapSparks = []; A.peekJob = null;   seqStopClear(); seqRepMarksClear();   // (bay 34 round 2: a stop mark stays in its own room)
   if (!r || !r.box || A.solved.has(r.id)) return;
   A.gapSparks = visGaps(r); A.goalNudge = {r, t:0};
   const [ex, ey] = entryOf(r), c = cellPos(ex, ey);
@@ -21187,7 +21188,7 @@ let advFrameT = 0;
 function advFrame(dt, now){
   A.clock = (A.clock || 0) + dt; flashFrame(); cardWaitFrame();
   npcSpaceFrame(); ghostBobFrame(A.clock); hintPulse(A.clock); goalBriefFrame(dt); spotTagsFrame();
-  dlgFrame(dt); seqStopLookFrame(); beatsFrame(dt); bubblesFrame(dt); offLineFrame(dt); splitFrame(); toastFit(0); whyFrame(dt); gsWorldFrame();
+  dlgFrame(dt); seqStopLookFrame(); beatsFrame(dt); bubblesFrame(dt); offLineFrame(dt); splitFrame(); toastFit(0); arrowDodge(); whyFrame(dt); gsWorldFrame();
   if (!A.on){ if (A.hintStrip || !$('#hintStrip').hidden){ A.hintStrip = null; $('#hintStrip').hidden = true; } if (L && L.def && L.def.kind === 'free') torchFaceFrame(freeTorchArea(), dt); return; }   // (out of the adventure, in Free Build: the room's hint goes with it, as in stopAdventure)
   peekFrame(dt); npcCamFrame();
   const [cx, cy] = cellAtWorld(P.x, P.z);
@@ -21359,6 +21360,15 @@ function toastFit(dt){ const t = $('#toast'); if (!t || typeof getComputedStyle 
   t.classList.toggle('overWorld', ow && y !== null);
   t.classList.toggle('waitClear', y === null);   // (nowhere clear: it waits unseen, as the area title does, never on top of another text)
   const dy = y === null ? TF.dy : Math.round(y - top0); TF.dy = dy; t.style.translate = dy ? '0 ' + dy + 'px' : ''; }
+// the Look! arrow never sits on words being said (bay 34 polish 2: it covered "Dust is instant!"): while the talk box or a toast is under its
+// own place, it stands just above or below, clear of them and of the top boxes; with nowhere clear it waits unseen
+function arrowDodge(){ const el = $('#beatArrow'); if (!el) return; if (el.style.top) el.style.top = ''; if (el.style.visibility) el.style.visibility = ''; if (el.hidden) return;
+  const rect = e => e && !e.hidden && (e.id !== 'toast' || e.classList.contains('show')) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' ? e.getBoundingClientRect() : null;
+  const says = [$('#dlg'), $('#toast')].map(rect).filter(Boolean); if (!says.length) return; const a = el.getBoundingClientRect(), h = a.height;
+  const on = (q, y) => q.left < a.right + 8 && q.right > a.left - 8 && q.top < y + h + 8 && q.bottom > y - 8; if (!says.some(q => on(q, a.top))) return;
+  const all = says.concat([$('#goalBox'), $('#card'), $('#crystals'), $('#hintStrip')].map(rect).filter(Boolean));
+  const y = all.flatMap(q => [q.top - h - 10, q.bottom + 10]).filter(y => y >= 4 && y + h <= innerHeight - 4 && !all.some(q => on(q, y))).sort((m, n) => Math.abs(m - a.top) - Math.abs(n - a.top))[0];
+  if (y === undefined) el.style.visibility = 'hidden'; else el.style.top = Math.round(y) + 'px'; }
 // the held part's picture never sits on the controls strip or the part's name (novice9-room9 run 1, s0003: the dust covered "Esc free";
 // run 3, s0037: the red "Click to place" made the strip longer, under it): it stands just above them
 const HF = {t:0, lift:0};
@@ -22682,7 +22692,7 @@ function seqStopBeat(){ const c = SEQ_STOP.cell; if (!c) return null; const v = 
 function seqStopLookTap(){ if (!seqStopLook() || CINE.on) return false; const b = seqStopBeat(); b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; SEQ_STOP.taps = (SEQ_STOP.taps || 0) + 1; return true; }
 function checkSeq(r, rt){
   const inp = pressedAt(...r.inputs[0]), lits = r.out.map(([x, y]) => outLit(x, y)), sig = buildSig(r), gap = r.gap || 1;
-  seqStopFrame(r); seqRepGlowFrame(r, rt);
+  seqStopFrame(r); seqRepGlowFrame(r, rt); seqRepMarksFrame(r, rt);
   const was = rt.prevLits || lits; rt.prevLits = lits;   // (dust is instant: valve 1 can open on the very tick the button goes down, so look at the tick before)
   if (inp && !rt.prevIn){ rt.t0 = was.some(Boolean) ? null : S.tick; rt.ts = lits.map(() => null); rt.sig0 = sig; rt.pwSeen = new Set(); rt.quiet = 0; if (was.some(Boolean) && !rt.openSaid){ rt.openSaid = true; sfx.nope(); baroldHelp('A valve is ALREADY open before you press the button. They should all start closed!', 8000); }
     if (rt.t0 != null){ seqStopClear(); rt.watch = true; renderCard(); } }   // (round 2: answered at once: the card says watch)
@@ -22698,7 +22708,7 @@ function checkSeq(r, rt){
   rt.seqTs = ts.map(t => t == null ? null : t - Math.min(...ts.filter(q => q != null)));
   rt.seqText = seqText(ts); renderCard();
   const same = seqGroups(ts).find(v => v.length > 1);
-  if (!done){ plogEvent('wrong'); sfx.nope(); const i = ts.findIndex(t => t == null), st = seqStopFind(r, rt, i); seqStopShow(r, rt, st);
+  if (!done){ if (same) rt.needRep = true; plogEvent('wrong'); sfx.nope(); const i = ts.findIndex(t => t == null), st = seqStopFind(r, rt, i); seqStopShow(r, rt, st);
     baroldHelp(st ? (st.kind === 'gap' ? SEQ_STOP_GAP : SEQ_STOP_BEND)(i + 1) : `Valve ${i + 1} didn't open at all! Follow its wire: does the power get there?`, 8000);
     if (same && !rt.sameSaid){ rt.sameSaid = true; setTimeout(() => { if (A.on && A.rt && A.rt.room === r && !A.solved.has(r.id)) showToast(SEQ_SAME(same[0], same[1])); }, 4500); }
     return; }
@@ -22710,9 +22720,22 @@ function checkSeq(r, rt){
   else if (!(ts[0] <= ts[1] && ts[1] <= ts[2])) baroldHelp(`Ooh, wrong order: ${rt.seqText}. It has to be 1, then 2, then 3!`, 9000);
   else baroldHelp('Nearly! But some opened at the same moment. Make each one wait a bit LONGER than the one before.', 9000);
   if (same) rt.repGlow = {at:-1e9};
+  if (same) rt.needRep = true;
   { const b = r.box; let used = false; for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++) used = used || (at(x, y) || {}).t === 'repeater';   // (with no repeater in yet the lesson is the Repeater itself: the bar glows)
     if (used) seqStopShow(r, rt, seqSlowFind(r, ts)); }
 }
+// bay 34 polish 2 (a child held the Repeater after "all at once" and nothing showed WHERE it goes): while it is in his hand and valves have
+// opened together, the room's answer squares on valve 2's and valve 3's lines carry the yellow square, until that line has a repeater in it
+const SEQ_REPMK = new Map();
+function seqRepMarksClear(){ SEQ_REPMK.forEach(m => decorRoot.remove(m)); SEQ_REPMK.clear(); }
+function seqRepCells(r, rt){ if (!rt.needRep || rt.t0 != null || A.solved.has(r.id) || (ITEMS[sel] || {}).id !== 'repeater') return [];
+  const on = (p, q) => p.some(c => c[0] === q[0] && c[1] === q[1]), first = seqRoute(r, 0) || [], out = [];
+  for (let i = 1; i < r.out.length; i++){ const own = (seqRoute(r, i) || []).filter(c => !on(first, c)); if (own.some(c => (at(...c) || {}).t === 'repeater')) continue;
+    r.sol.forEach(q => { if (q.t === 'repeater' && on(own, [q.x, q.y]) && !(SEQ_STOP.mk && on([SEQ_STOP.cell], [q.x, q.y]))) out.push([q.x, q.y]); }); }
+  return out; }
+function seqRepMarksFrame(r, rt){ const want = new Map(seqRepCells(r, rt).map(c => [c.join(), c]));
+  SEQ_REPMK.forEach((m, k) => { if (!want.has(k)){ decorRoot.remove(m); SEQ_REPMK.delete(k); } });
+  want.forEach((c, k) => { let m = SEQ_REPMK.get(k); if (!m){ m = targetMarkMesh(c, true); decorRoot.add(m); SEQ_REPMK.set(k, m); } targetMarkPulse(m); }); }
 // the Repeater's square on the bar glows after valves opened together, until it is in his hand
 function seqRepGlowFrame(r, rt){ const g = rt.repGlow; if (!g) return; const k = ITEMS.findIndex(i => i.id === 'repeater'), b = hotbar.children[k]; if (!b) return;
   if (sel === k || A.solved.has(r.id)){ rt.repGlow = null; b.classList.remove('need'); return; }
@@ -24291,7 +24314,7 @@ function hudLayout(){
   const hitsAt = (e, list) => e && e.classList.contains('hudYield') && e._yR ? hitR(box(e._yR), list) : hits(e, list);
   const mach = live ? machineRects() : [], work = live ? workRects() : [];   // (the room's machines: the gate, the penguin box, the gold penguin, the lever)
   yieldTo(E.tip, live && hitsAt(E.tip, texts.concat(sq, work, charRects()))); yieldTo(E.nm, live && hitsAt(E.nm, texts.concat(sq, E.nm.classList.contains('show') ? [] : work))); yieldTo(E.cr, false); bandSlide(E.cr, [E.gb, E.tb, E.card, E.hs], live ? texts : [], hitR);   // (r9i-wobbly s0009: the keys list on his dust line)
-  yieldTo(E.card, false); yieldTo(E.tb, false); tbPlace(E, live ? texts : [], hitR); bandSlide(E.card, [E.gb, E.tb, E.cr, E.hs], live ? texts : [], hitR);   /* (never the buttons: More and Hint are the child's way out. novice r9g s0043-s0046: they went while a sign was under them and he could not press Hint a second time. They slide along the top band to a clear place instead; with none, they stay) */ yieldTo(E.gb, live && A.act !== APE_ACT && !E.gb.classList.contains('open') && hitsAt(E.gb, texts));   // (the forest keeps its own goal-box rules: signDodge, roomRead)   // (the counter card and the buttons too: the GATE plaque clipped under More / Hint; a child turns, and they are back)
+  yieldTo(E.card, false); yieldTo(E.tb, false); tbPlace(E, live ? texts : [], hitR); bandSlide(E.card, [E.gb, E.tb, E.cr, E.hs], live && !(E.card && E.card.querySelector('.seqTime')) ? texts : [], hitR);   /* (never the buttons: More and Hint are the child's way out. novice r9g s0043-s0046: they went while a sign was under them and he could not press Hint a second time. They slide along the top band to a clear place instead; with none, they stay) */ yieldTo(E.gb, live && A.act !== APE_ACT && !E.gb.classList.contains('open') && hitsAt(E.gb, texts));   // (the forest keeps its own goal-box rules: signDodge, roomRead)   // (the counter card and the buttons too: the GATE plaque clipped under More / Hint; a child turns, and they are back)
   HUDB.handAvoid = live ? texts.concat(sq, work, mach, bar ? [bar] : []) : [];
   // (Act 2 a2a-beeline s0033-s0045: the Redstone Dust card sat on the table's answer line. The part's card goes while it would sit on the
   // table, the goal box, the hint strip or the talk box: it is a reminder, the table is the lesson)
@@ -24301,7 +24324,7 @@ function hudLayout(){
   { const dl = E.dlg || (E.dlg = $('#dlg')); if (dl){ const on = live && !dl.hidden && vis(dl); if (!on){ if (dl.dataset.place) delete dl.dataset.place; dl._places = null; }
     else { const cur = dl.dataset.place || '', work = workRects().concat(sq, exitRects());   /* (and a finished room's way out: a2f s0052-s0059, the talk boxes after the solve stood on the doorway) */   // (his squares and the glowing ones only, not the machines: for a machine under it the talk box moved up under the top row and an opened goal box then grew onto it, test-text iPad wide, room 5)
       // (its top place stands under the whole top row, however tall the goal box is: r9i-beeline s0053, s0058, it sat on the goal's last line)
-      { let tb2 = band.t; for (const e of [E.gb, E.tb, E.card, E.cr, E.hs]) if (vis(e) && !e.classList.contains('hudYield')) tb2 = Math.max(tb2, e.getBoundingClientRect().bottom); const v2 = Math.round(tb2 + 6) + 'px'; if (dl.style.getPropertyValue('--dlgTop') !== v2) dl.style.setProperty('--dlgTop', v2); }
+      { let tb2 = band.t; for (const e of [E.gb, E.tb, E.card, E.cr, E.hs]) if (vis(e) && !e.classList.contains('hudYield') && !(e === E.card && e.querySelector('.seqTime'))) tb2 = Math.max(tb2, e.getBoundingClientRect().bottom); const v2 = Math.round(tb2 + 6) + 'px'; if (dl.style.getPropertyValue('--dlgTop') !== v2) dl.style.setProperty('--dlgTop', v2); }
       // (never on another box: a toast or Barold's strip under it counts as ten squares. r9i-wobbly s0047: two boxes over the middle at once)
       const boxes = [$('#toast'), OFFL, E.card, E.gb, E.tb, E.cr, E.hs].filter(e => e && !e.hidden && (e.id !== 'toast' || e.classList.contains('show')) && e.getClientRects().length && !e.classList.contains('hudYield')).map(e => box(e.getBoundingClientRect()));   // (the top row too, in every act: test-text, an opened goal box over the talk box under it)
       const mine = workRects(), cnt = (L2, Q) => L2.filter(w => { const x = (w.l + w.r)/2, y = (w.t + w.b)/2; return x > Q.l && x < Q.r && y > Q.t && y < Q.b; }).length, cover = Q => 100*cnt(mine, Q) + 10*boxes.filter(b2 => hitR(Q, [b2])).length + cnt(work, Q);   // (his own squares first, then another box, then the glowing squares and the machines)   // (a square is hidden when its middle is under the box)
@@ -24320,7 +24343,7 @@ function hudLayout(){
       if (E.gb._gtKey !== key){ E.gb._gtKey = key; E.gb.classList.remove('gtCut'); } else if (!E.gb.classList.contains('gtCut') && vis(gt) && gt.scrollWidth > gt.clientWidth + 1 && getComputedStyle(gt).textOverflow === 'ellipsis') E.gb.classList.add('gtCut'); } }
   // 3. the top row stays in the top band: the goal box folds to its title (and 'more'), never a cut line, and the counter card scrolls inside the band when too tall for it
   // (judged afresh when the page's size or the thing's own parts change)
-  for (const e of [E.gb, E.card]){ if (!vis(e) || e.classList.contains('open') || A.act === APE_ACT){ if (e){ e.classList.remove('hudFold'); e.classList.remove('hudTight'); } continue; }   /* (the forest's test tables keep their own fold rules, signDodge) */ const key = innerWidth + 'x' + innerHeight + ':' + e.childElementCount + ':' + (e === E.gb ? (E.gb.querySelector('#lessonTitle') || {}).textContent : (e.querySelector('h3') || {}).textContent);
+  for (const e of [E.gb, E.card]){ if (!vis(e) || e.classList.contains('open') || A.act === APE_ACT || (e === E.card && e.querySelector('.seqTime'))){   /* (bay 34 polish 2: the Fuel Valves' "Last try" picture was cut off after "YOU": with it the card grows, down its own side of the screen, clear of the buttons) */ if (e){ e.classList.remove('hudFold'); e.classList.remove('hudTight'); } continue; }   /* (the forest's test tables keep their own fold rules, signDodge) */ const key = innerWidth + 'x' + innerHeight + ':' + e.childElementCount + ':' + (e === E.gb ? (E.gb.querySelector('#lessonTitle') || {}).textContent : (e.querySelector('h3') || {}).textContent);
     if (e.classList.contains('hudFold') && e._foldKey !== key){ e.classList.remove('hudFold'); e.classList.remove('hudTight'); }
     if (!e.classList.contains('hudFold') && e.getBoundingClientRect().bottom > band.t + 10){ e.classList.add('hudFold'); e._foldKey = key; }
     // (a1 fix 3, a1b33-beeline1 s24-25: the Sky Window's 4-row chart folded to its first two rows; the last two, his X, only by scrolling. A
@@ -24375,7 +24398,7 @@ function signDodge(){
   // title and the goal stay up, whole, over whatever is behind them)
   const roomRead = !!(A.on && A.act === APE_ACT && A.rt && A.rt.room && !A.rt.heart && !A.solved.has(A.rt.room.id) && (A.clock || 0) - (A.rt.inAt || 0) < ROOM_READ_MS);
   if (gb){ gb.classList.toggle('overSign', over[0] && !roomRead); gb.classList.toggle('roomRead', roomRead); } if (hs) hs.classList.toggle('overSign', over[1]); { const hd = $('#hand'); if (hd) hd.classList.toggle('dodge', !!over[2]); } { const cd = $('#card'); if (cd){ const ape = A.act === APE_ACT && A.on, cartTalk = ape && DLG.on && !!(A.rt && A.rt.room && CART_CHECKS.has(A.rt.room.check)), fold = (!!over[4] || (ape && !!over[3]) || cartTalk) && !((A.clock || 0) < (cd._pinT || 0));   // (cartTalk, Lane K: the mine's chart note ("Start lever ON: the cart goes...") is a second voice while Digby talks: 216 had his box, the note and the goal at once. It folds to its title until he is done)   // (forest fix round 7, 7b s0025, s0057: see-through over the wall sign was "messy": in the forest the chart folds to its title instead)
-      cd.classList.toggle('overLamp', !!over[3] && !over[4] && !ape && !((A.clock || 0) < (cd._pinT || 0))); if (fold !== cd.classList.contains('overBuild')){ if (fold || cd._cartFold || (A.clock || 0) - (cd._foldAt || 0) > 1500){ cd.classList.toggle('overBuild', fold); cd._foldAt = A.clock || 0; cd._cartFold = fold && cartTalk && !over[4] && !over[3]; } } } }   // (Lane K2: folded only for Digby's words, it opens the moment he is done: the rule is back in sight at once)
+      cd.classList.toggle('overLamp', !!over[3] && !over[4] && !ape && !cd.querySelector('.seqTime') && !((A.clock || 0) < (cd._pinT || 0))); if (fold !== cd.classList.contains('overBuild')){ if (fold || cd._cartFold || (A.clock || 0) - (cd._foldAt || 0) > 1500){ cd.classList.toggle('overBuild', fold); cd._foldAt = A.clock || 0; cd._cartFold = fold && cartTalk && !over[4] && !over[3]; } } } }   // (Lane K2: folded only for Digby's words, it opens the moment he is done: the rule is back in sight at once)
 }
 // a room's wall sign with its top cut off by the screen's edge (fix round 4, run 4's s0131 and s0181: standing close, looking at the floor):
 // standing still, the view tips up just enough to show it whole. A nudge, never a lock: any turn or step of your own lets go
@@ -32368,6 +32391,7 @@ window.__game = {
         btnPlate:(() => { const p = S2.parts.fuelBtnPlate; if (!p) return null; const m = p.m, h = m.geometry.parameters.height, a = scr(m.localToWorld(new THREE.Vector3(0, h/2, 0))), b = scr(m.localToWorld(new THREE.Vector3(0, -h/2, 0)));
           return {text:p.text, x:p.x, y:p.y, px:Math.round(Math.abs(b.y - a.y)), on:a.in && b.in, sees:playerSees(m.position.x, m.position.y, m.position.z, 1)}; })(),
         stop:SEQ_STOP.log.map(q => Object.assign({}, q)), stopMark:SEQ_STOP.mk ? {cell:SEQ_STOP.cell.slice(), kind:SEQ_STOP.kind, shown:!!SEQ_STOP.mk.parent} : null,
+        repMarks:[...SEQ_REPMK.values()].map(m => m.userData.cell.slice()),
         rt:(() => { const rt = A.rt && A.rt.room === r ? A.rt : null; return rt ? {watch:!!rt.watch, seqText:rt.seqText || '', seqTs:rt.seqTs || null, t0:rt.t0 ?? null} : null; })(), card:($('#card') || {}).innerHTML || '',
         groove:(S2.parts.fuelGroove || []).map(q => q.slice()), button:(() => { const [x, y] = r.inputs[0], c = cellPos(x, y); c.y = floorAt(x, y) + .3; const g0 = cellGroups[y*NX + x], bb = new THREE.Box3(); if (g0) g0.traverse(o => { if (o.isMesh) bb.expandByObject(o); }); const top = g0 && !bb.isEmpty() ? bb.max.y - floorAt(x, y) : 0;
           const t = cellPos(x, y); t.y = floorAt(x, y) + top - .1; const st = scr(t), sb = scr(c);
