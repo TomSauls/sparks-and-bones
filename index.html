@@ -4616,7 +4616,7 @@ const APE_DOTS_WHERE = s => s === 'back' ? 'Turn round slowly. The glowing dots 
 const APE_TORCH_TAP = 'That\'s the TORCH, not a lever. Power going INTO its block puts it OUT. Each lever has its name on its base.';   // (PASTED, script-pass 17 51ed26e, forest fix round 27: a click on a test's torch; checked: each forest lever's two name plates sit on its stone base's faces, apeLeverDress)
 const APE_WILD_SAY = 'Parts only go down inside a TEST. Look for its WHITE-GREEN lantern.', APE_DOTS_SAY = 'Follow the glowing dots on the ground. They go to the next test.';   // (APE_DOTS_SAY: the Hint's own words, said by a click on a lit test lantern, which lays the dots: forest fix round 24, forest-run24h steps 16-17 "did nothing")
 const APE_CHAR_SAY = () => 'Hello! Stuck? ' + (padMode ? 'Press ' + PN(PB.hint) : (lastTouch ? 'Tap' : 'Click') + ' the HINT lightbulb') + '.';   // (script-pass 17, b80e32d, pasted in forest fix round 25: a function, so the control is read at click time. A click on someone in the forest gets a reply, forest-run24h s0022, s0025)   // (script-pass c84ec64: a part clicked onto the forest floor, fix round 20)
-function place(item, x, y, clicked){
+function place(item, x, y, clicked, turn){   // (turn: the way a caller will have it face, set before anything judges it)
   { const r = A.on && A.rt && A.rt.room, gh = r && r.onGhost && item === 'torch' && clicked && SOLID.has(clicked.t) && !A.solved.has(r.id) && L && L.ghosts.find(g => g.keep && g.t === 'torch' && g.attach >= 0 && g.x + DIRS[g.attach][0] === clicked.x && g.y + DIRS[g.attach][1] === clicked.y && !at(g.x, g.y));
     // (r.onGhost, r222E-wobbly3 s0040-s0044: the torch's green shape hung on the block's far face; every click on the block's near face
     // was refused, "Nothing placed". Holding a torch, a click on ANY face of the block its green shape hangs on puts it on the shape)
@@ -4690,6 +4690,9 @@ function place(item, x, y, clicked){
   // the way, his look decided it. In Act 1 a facing part put ON its see-through green shape faces as the shape shows; anywhere else it
   // still points the way he looks (the sky-blue arrow), and a tap turns a wrong one: faceTurnTap)
   if (A.on && A.act === 1 && gh && gh.t === p.t && FACE_PARTS.has(p.t) && 'dir' in gh){ p.dir = gh.dir || 0; if (p.t === 'repeater' && gh.delay) p.delay = gh.delay; }
+  // (bay 34 polish 4, a1s34-wobbly8 s23-28: a repeater clicked into his wire was judged facing his look, "Oops! ... wrong way", and only then
+  // turned along the wire: a right repeater called wrong. Nothing turns a part after place(): a caller passes the way in)
+  if (turn != null) p.dir = turn;
   const c = makeCell(p.t, x, y, p);
   c.justPlaced = true;
   saveBuildSoon();
@@ -4846,9 +4849,12 @@ function interact(c){
   if (c.t === 'repeater' && A.on && A.rt && A.rt.room && A.rt.room.onlyOne&& !A.solved.has(A.rt.room.id) && roomOf(c.x, c.y) === A.rt.room){ sfx.nope(); showToast(ONLY_ONE_TAP); return true; }   // (r.onlyOne, rides 306-307: a3r306 'his clicks break the built clock'; 304's burn-out read as broken: the loop's wait is not his to change till the ride is passed)
   if (c.t === 'repeater' && c.locked && gradRoomNow()){ sfx.nope(); showToast(GRAD_LOCK_SAY); return true; }   // (round 8, a5ab511-wanderer4 s0090: "Delay 3": the room's own repeater, changed by a tap he never meant. In 511 it is part of the room)
   if (faceTurnTap(c)) return true;
-  if (c.t === 'repeater'){ c.delay = c.delay % 4 + 1; c.buf = null; sfx.click(); showToast(REP_WAIT_SAY[c.delay - 1]); saveBuildSoon(); return true; }
+  if (c.t === 'repeater'){ c.delay = c.delay % 4 + 1; c.buf = null; sfx.click(); showToast(REP_WAIT_SAY(c.delay)); saveBuildSoon(); repeaterTapShow(c); return true; }
   return false;
 }
+// bay 34 polish 4 ("Short wait" in a corner box, "I did not know what it was about"): the repeater he tapped hops and sparks, so the box has an owner
+function repeaterTapShow(c){ const k = c.y*NX + c.x; syncVisuals(); const g = cellGroups[k]; burst(cellPos(c.x, c.y).setY(floorAt(c.x, c.y) + .6), 0xfff4c0, reduceMotion ? 3 : 10);
+  if (g && !reduceMotion){ g.scale.setScalar(1.25); setTimeout(() => { if (cellGroups[k] === g) g.scale.setScalar(1); }, 220); } A.repTapShown = (A.repTapShown || 0) + 1; }
 // "No power here" said WHY, and showed it (Novice run 1 put dust by the red block and was told only "No power here"): a powered thing
 // touching only at a CORNER (the commonest slip) lights the square in between; otherwise it says nothing with power touches it
 const isPowerSrc = q => q && (q.t === 'rblock' || (q.t === 'dust' && q.pw > 0) || (q.t === 'lever' && q.on) || (q.t === 'torch' && q.lit));
@@ -5438,14 +5444,14 @@ function bayWireRepeater(c){ const r = A.rt && A.rt.room; if (!r || !r.ship || A
   while (Q.length){ const [x, y] = Q.shift(), d0 = dist.get(x + ',' + y); DIRS.forEach(([dx, dy]) => { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (dist.has(k) || !wire(at(nx, ny)) || roomOf(nx, ny) !== r) return; dist.set(k, d0 + 1); Q.push([nx, ny]); }); }
   let back = -1, bd = Infinity; DIRS.forEach(([dx, dy], i) => { const v = dist.get((c.x + dx) + ',' + (c.y + dy)); if (v != null && v < bd){ bd = v; back = i; } });
   const was = c; setCell(c.x, c.y, null);
-  if (!placeSay('repeater', c.x, c.y, null)){ setCell(was.x, was.y, was); return false; }
-  const nc = at(c.x, c.y); if (nc && nc.t === 'repeater' && back >= 0) nc.dir = opp(back);
+  if (!placeSay('repeater', c.x, c.y, null, back >= 0 ? opp(back) : null)){ setCell(was.x, was.y, was); return false; }
+  const nc = at(c.x, c.y);
   BAY_REP.log.push({room:r.id, x:c.x, y:c.y, dir:nc ? nc.dir : -1, back, at:A.clock || 0}); if (BAY_REP.log.length > 10) BAY_REP.log.shift();
   S.gridDirty = true; return true; }
-function placeSay(item, x, y, clicked){
+function placeSay(item, x, y, clicked, turn){
   if (legsPadRefuse(item, x, y) || legsFootRefuse(item, x, y)) return false;
-  if (item === 'dust'){ const o = frontBend(x, y); if (o && !at(x, y)){ const ok = place(item, x, y, clicked); if (ok){ sfx.nope(); const mk = pastShowMark([x, y]); baroldHelp(pastOnce(A.rt, (mk ? PAST_RED_SAY : PAST_SAY)(o.t), A.rt && A.rt.room), 9000); } return ok; } }   // (round 31: a leg's foot square, see THE GIANT LEGS' FEET)   // (round 30: a torch on the Legs' blue square, see THE BLUE SQUARE)
-  const n0 = SAID; if (place(item, x, y, clicked)){ if (SAID === n0) legsOffPad(item, x, y); return true; }
+  if (item === 'dust'){ const o = frontBend(x, y); if (o && !at(x, y)){ const ok = place(item, x, y, clicked, turn); if (ok){ sfx.nope(); const mk = pastShowMark([x, y]); baroldHelp(pastOnce(A.rt, (mk ? PAST_RED_SAY : PAST_SAY)(o.t), A.rt && A.rt.room), 9000); } return ok; } }   // (round 31: a leg's foot square, see THE GIANT LEGS' FEET)   // (round 30: a torch on the Legs' blue square, see THE BLUE SQUARE)
+  const n0 = SAID; if (place(item, x, y, clicked, turn)){ if (SAID === n0) legsOffPad(item, x, y); return true; }
   if (SAID !== n0 || !A.on || item === 'pick' || !ITEMS[sel] || (inb(x, y) && isPit(x, y))) return false;   // (a far click over a gap says nothing, by design: script-pass 28)
   const nm = ITEMS[sel].name, o = inb(x, y) ? at(x, y) : null;
   if (SOLID.has(item) && overlapsPlayer(x, y)){ nudge(PLACE_ME); placeWhy(PLACE_ME); }   // (a toast as well as the strip: wip/jungle-nav round 12)
@@ -12896,7 +12902,7 @@ function benchKeepsWay(b, bx, by){   // would a block at bx, by still leave ever
   while (q.length){ const [x, y] = q.pop(); for (const [dx, dy] of DIRS){ const nx = x + dx, ny = y + dy, k = key(nx, ny); if (!seen.has(k) && open(nx, ny)){ seen.add(k); q.push([nx, ny]); } } }
   return b.doors.every(([x, y]) => seen.has(key(x, y)));
 }
-const REP_WAIT_SAY = ['Tiny wait', 'Short wait', 'Long wait', 'Longest wait!'];   // (repeater.waitTap: script list 2026-12-23-1; delay 1-4)
+const REP_WAIT_SAY = d => { const u = useWord(), U = u[0].toUpperCase() + u.slice(1); return ['Repeater: tiny wait. ' + U + ' it: longer.', 'Repeater: short wait. ' + U + ' it: longer.', 'Repeater: long wait. ' + U + ' it: longer.', 'Repeater: LONGEST wait! ' + U + ' it: tiny.'][d - 1]; };   // (repeater.waitTap: script list 2026-12-23-3; delay 1-4)
 const SHIP_DONE = () => SHIP_ROOMS.every(q => A.solved.has(q.id)) ? 'Done! All four machines work. Follow the BLUE dots to the LAUNCH lever.' : 'Done! Now build one yourself. Follow the BLUE dots to the WORKSHOP.';   // (script-pass 17, 3f22120, then Novice run 9: the bench is now right outside the bays' doors, so "out the door, past the hanging lantern" is no longer true. For the script session)
 // what to use HERE, in a Skull bay still to fix, when a part is not allowed (PLACEHOLDER words, key banHere, for the script session)
 // a click on a torch in the Legs bay (PLACEHOLDER words, key torchClick, for the script session)
@@ -16326,7 +16332,7 @@ function recapFrame(dt){
   // the tags help him find the lever, the lamp, the gate); gone in the sky View, once the room is solved, and when you leave
   { const r0 = A.rt && A.rt.room, want = A.on && r0 && !r0.heart && (!r0.ship || r0.playBeat) && !A.solved.has(r0.id) ? r0.id : null;   // (the Landing Legs too, since Novice run 3: TEST 1, TEST 2, CLAMP A, CLAMP B)
     if (want !== RECAP.tagRoom || (RECAP.tags || []).some(t => !SPOTTAG.list.includes(t))){ recapTagsDrop(); RECAP.tagRoom = null; if (want) recapTags(r0); } }   // (hidden in the sky View: spotTagsFrame)
-  uniStandFrame();   // (the glowing "stand here" square: every act)
+  uniStandFrame(); rightWayFrame();   // (the glowing "stand here" square and the right-way arrow: every act)
   inputMarksFrame();   // (the A / B / C letters carved beside a room's switches)
   if (!RECAP.due) return;
   const r = A.rt && A.rt.room, late = now - RECAP.dueAt;
@@ -24819,8 +24825,8 @@ function joinedPath(r){
 function hintModel(r, gh){
   const att = gh.attach ?? -1, blk = att >= 0 ? at(gh.x + DIRS[att][0], gh.y + DIRS[att][1]) : null, k = ITEMS.findIndex(i => i.id === gh.t);
   if (at(gh.x, gh.y) || k < 0 || !visibleSlots().includes(k)) return false;
-  const was = sel; sel = k; const okp = place(gh.t, gh.x, gh.y, blk); sel = was; if (!okp) return false;
-  const c = at(gh.x, gh.y); if (c && 'dir' in gh) c.dir = gh.dir; if (c) c.byHint = true; step(); syncVisuals(); burst(cellPos(gh.x, gh.y), 0xffe14a, 8); if (A.monkey) A.monkey.userData.hop = 1;   // (byHint: the ledger counts this build as "with help", curriculum-v2 2c; one tick first, so what he says next is TRUE)
+  const was = sel; sel = k; const okp = place(gh.t, gh.x, gh.y, blk, 'dir' in gh ? gh.dir : null); sel = was; if (!okp) return false;
+  const c = at(gh.x, gh.y); if (c) c.byHint = true; step(); syncVisuals(); burst(cellPos(gh.x, gh.y), 0xffe14a, 8); if (A.monkey) A.monkey.userData.hop = 1;   // (byHint: the ledger counts this build as "with help", curriculum-v2 2c; one tick first, so what he says next is TRUE)
   // the words match what he can SEE (learning review 18 Oct B2): "your wire" only when it really touches dust HE laid; dark dust says so, and asks the DIAGNOSE question
   const his = !!c && DIRS.some(([dx, dy]) => { const n = at(c.x + dx, c.y + dy); return n && n.t === 'dust' && !n.locked && !n.byHint; }), lit = !!c && c.pw > 0;
   // the piece he put in was the LAST one (Novice run SAM round 2, s0133: the room was solved and he still said "Now YOU put the next one")
@@ -30077,6 +30083,7 @@ function faceSay(c, gh){
     : ['Backwards! ' + name + ' faces back at YOU.', 'It pushes towards where you are standing.', go || 'Pick it up. Stand where it should push to.'];
   sfx.nope(); plogEvent('wrong'); uniProfTell(who, say);
   uniStandMark(spot);
+  rightWayMark({x:c.x, y:c.y, t:c.t, dir:d});
   fixTipSet(c, who, say, 'Your ' + recapName(c.t).toLowerCase() + ' points the wrong way. Pick it up: ' + pickHow() + (spot ? ' Then stand on the glowing yellow square and put it back in the same place.' : ' Then walk round to the other side of that spot and put it back.'), () => uniStandMark(spot));
   return true;
 }
@@ -30124,6 +30131,21 @@ function uniStandMark(spot, side){
 function uniStandFrame(){ if (!A.uniStand) return; const r = A.rt && A.rt.room;
   if ((A.clock || 0) > A.uniStandUntil || !r || r.id !== A.uniStandRoom){ uniStandMark(null); return; }
   if (A.uniStandMat) A.uniStandMat.opacity = reduceMotion ? .6 : .45 + .25*Math.sin((A.clock || 0)/180); }
+// bay 34 polish 4 ("points the wrong way" showed no right way): a yellow arrow over that square, the way the part has to face, sliding
+// that way, seen through the button or block in front of it. It stays while the square is empty (picked up) or the part faces another way;
+// gone once it faces right, or you leave its room
+let RIGHT_WAY_MATS = null;
+function rightWayMark(q){
+  if (A.rightWay){ fxRoot.remove(A.rightWay.g); A.rightWay = null; } if (!q || S.simulating || !A.rt || !A.rt.room) return;
+  RIGHT_WAY_MATS = RIGHT_WAY_MATS || [0x3a2400, 0xffe14a].map(color => new THREE.MeshBasicMaterial({color, side:THREE.DoubleSide, transparent:true, depthTest:false, depthWrite:false}));
+  const g = new THREE.Group(), slide = new THREE.Group(); g.add(slide);
+  RIGHT_WAY_MATS.forEach((mat, k) => { const ar = arrowMesh(k*.001); ar.material = mat; ar.scale.setScalar(k ? 1.1 : 1.35); ar.renderOrder = 20 + k; slide.add(ar); });
+  g.position.copy(cellPos(q.x, q.y)); g.position.y = floorAt(q.x, q.y) + .6; g.rotation.y = -q.dir*Math.PI/2 + (q.t === 'observer' ? Math.PI : 0);
+  fxRoot.add(g); A.rightWay = Object.assign({}, q, {room:A.rt.room.id, g, slide});
+}
+function rightWayFrame(){ const W = A.rightWay; if (!W) return; const r = A.rt && A.rt.room, c = at(W.x, W.y);
+  if (!A.on || !r || r.id !== W.room || A.solved.has(r.id) || (c && (c.t !== W.t || (c.dir || 0) === W.dir))){ rightWayMark(null); return; }
+  W.slide.position.z = reduceMotion ? 0 : (W.t === 'observer' ? 1 : -1)*.3*(((A.clock || 0) % 900)/900 - .5); }
 // the gaps in a dividing wall: anything solid there stands two blocks tall (no hopping over a hidden door)
 let UNI_TALL = new Set();
 function uniTallFix(){ if (!UNI_TALL.size) return; UNI_TALL.forEach(i => { const c = S.grid[i]; if (c) c.tall = SOLID.has(c.t) && c.t !== 'idoor'; }); for (const c of S.grid) if (c && c.tall && !UNI_TALL.has(c.y*NX + c.x)) c.tall = false; }
@@ -32403,6 +32425,7 @@ window.__game = {
         glassMat:{emissive:M.lampGlass.emissive.getHex(), map:!!M.lampGlass.map},
         doorLocks:() => { let red = 0, key = 0; S.grid.forEach(c => { if (!c || c.t !== 'door') return; const g0 = cellGroups[c.y*NX + c.x]; if (g0) g0.traverse(o => { if (o.isMesh && o.material === M.hotOff) red++; if (o.isMesh && o.material === M.tgFace) key++; }); }); return {red, key}; },
         early:EARLY_GHOST.log.slice(), ghosts:() => (L && L.ghosts || []).filter(g => g.mesh && g.mesh.visible).map(g => [g.t, g.x, g.y, !!g.early, g.dir || 0]),
+        rightWay:() => A.rightWay ? {x:A.rightWay.x, y:A.rightWay.y, dir:A.rightWay.dir, shown:!!A.rightWay.g.parent, yaw:A.rightWay.g.rotation.y} : null, repTaps:() => A.repTapShown || 0,
         stuck:() => A.rt ? A.rt.stuckT || 0 : -1, fixTip:() => A.fixTip ? {x:A.fixTip.x, y:A.fixTip.y, dir:A.fixTip.dir, turns:A.fixTip.turns || 0, say:A.fixTip.say} : null,
         placeReal:(t, x, y) => place(t, x, y), glowIn:() => A.rt ? {n:A.rt.glowInN || 0, used:Object.keys(A.rt.glowInUsed || {}), past:A.rt.bayPastN || 0} : null,
         flashes:() => FLASH.list.map(m => m.userData.cell ? m.userData.cell.slice() : null).filter(Boolean), feedsOut:(x, y) => feedsOut(A.rt.room, x, y),
