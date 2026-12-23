@@ -7163,9 +7163,9 @@ const TEMPLE_ROOMS = [
     sol:[D(7,6),D(6,6),D(5,6),D(4,6),D(3,6),D(2,6),D(2,5),...col(6,5,2),D(5,2)] },
   { id:10, ch:4, name:'Monkey Launch', give:['dust','plate'], check:'launch', launches:10, out:[[7,2]],
     teaches:['SOURCE+FLOW'], uses:[], step:'alone', understand:['none-yet'],   // the learning gate (test-concepts.js)
-    walls:[[1,1,1],[2,1,1],[3,1,1],[4,1,1],[5,1,1],[6,1,1],[7,1,1],[8,1,1],[9,1,1],...[1,3,4,5,6,7,8,9].map(x => [x, 3, 1, 9])], glassWall:true,   // (Lane E, leo-room10: the Bounce Pad sat behind the alley's near wall of crates, never seen in 32 actions. That wall is GLASS now (an invisible wall + panes): from the door you see into the alley, the pad, the bananas and the monkeys sneaking along it)
+    walls:[[1,1,1],[2,1,1],[3,1,1],[4,1,1],[5,1,1],[6,1,1],[7,1,1],[8,1,1],[9,1,1],...[1,3,4,5,6,7,8,9].map(x => [x, 3, 1, 9]), [10,2,1,9]], glassWall:true,   // (Lane E, leo-room10: the Bounce Pad sat behind the alley's near wall of crates, never seen in 32 actions. That wall is GLASS now (an invisible wall + panes): from the door you see into the alley, the pad, the bananas and the monkeys sneaking along it)
     fixed:[K('launcher',7,2)],
-    troop:{kinds:['capuchin'], n:16, food:[9,2], start:[1,4,9,7]},
+    troop:{kinds:['capuchin'], n:16, food:[9,2], start:[1,4,9,7], roamOff:[0,2,10,2]},   // (a1 polish, a1k10-wobbly3 s4-11: "do the monkeys walk in the glass or on the floor? both": they played anywhere, in and out of the alley at both ends. Now they play on the floor, and go INTO the glass only to pinch bananas: in at the near end (the far end is a glass pane), over the plate's square and the pad)
     goal:'Make the capuchins launch THEMSELVES. 10 launches! They sneak down the alley to pinch bananas.',
     hello:'Capuchins! Clever, quick, and VERY keen on bananas. If only that Bounce Pad went off when they ran over it...',
     hint:'You can\'t stand there all day flicking a switch. What switches on by itself when someone steps on it? Wire THAT to the Bounce Pad.',
@@ -7553,7 +7553,7 @@ function placeCanon(r, slot){
   if (r.torchSpot) r.torchSpot = Object.assign({}, r.torchSpot, {at:P2(r.torchSpot.at), stone:P2(r.torchSpot.stone), attach:Dr(r.torchSpot.attach)});   // (203: the one torch's square and its block)
   if (r.why) r.why = r.why.map(w => Object.assign({}, w, w.at ? {at:P2(w.at)} : {}, w.set ? {set:w.set.map(P2)} : {}, w.torchCam ? {torchCam:P2(w.torchCam)} : {}));
   if (r.troop){ const t = r.troop, R4 = ([x0, y0, x1, y1]) => [Math.min(X(x0), X(x1)), Y(y0), Math.max(X(x0), X(x1)), Y(y1)];
-    ['pen','start','seats','keepOff'].forEach(k => { if (t[k]) t[k] = R4(t[k]); }); ['lure','food','danceAt','store'].forEach(k => { if (t[k]) t[k] = P2(t[k]); }); if (t.labels) t.labels = t.labels.map(([txt, x, y]) => [txt, ...P2([x, y])]); }
+    ['pen','start','seats','keepOff','roamOff'].forEach(k => { if (t[k]) t[k] = R4(t[k]); }); ['lure','food','danceAt','store'].forEach(k => { if (t[k]) t[k] = P2(t[k]); }); if (t.labels) t.labels = t.labels.map(([txt, x, y]) => [txt, ...P2([x, y])]); }
 }
 ROOMS.forEach(r => placeCanon(r, r.id));
 // S: through the walkway corner of the room's far wall, into a low room in the gap below it; W: into a thin room in the gap beside it
@@ -14998,7 +14998,8 @@ function troopFrame(dt){
     }
     if (!u.goal){
       u.wait -= s;
-      if (u.wait <= 0){ const here = troopField(r, cx, cy); const c = here && here.cells.length ? here.cells[Math.floor(Math.random()*here.cells.length)] : null; u.goal = c; u.goalKind = 'roam'; u.wait = .6 + Math.random()*2.4; }
+      if (u.wait <= 0){ const here = troopField(r, cx, cy), cs0 = here ? here.cells : [], cs1 = t.roamOff ? cs0.filter(([x, y]) => !troopIn(t.roamOff, x, y)) : cs0, cs = cs1.length ? cs1 : cs0; const c = cs.length ? cs[Math.floor(Math.random()*cs.length)] : null;   // (t.roamOff: a playing monkey never picks a square there; room 10's alley is for the banana run)
+        u.goal = c; u.goalKind = 'roam'; u.wait = .6 + Math.random()*2.4; }
     }
     // walk one step along the shortest path to the goal
     let moving = false;
@@ -20732,8 +20733,8 @@ function dlgStart(lines, done, why){ toastYield();   // (an opening line that wa
   if (lines.room) DLG.wait = DLG.wait.filter(w => !w[0].room);   // Barold's hello for a room you've already left is stale: the new one replaces it
   if (DLG.on && (DLG.hello || (DLG.q && DLG.q.hold) || (lines.room && DLG.q && DLG.q.room) || (DLG.why && !(A.rt && A.rt.room === DLG.why)))) dlgCancel();   // a hello (a ride's; Barold's room hello to the next room's), or a demo you walked away from, gives way
   if (DLG.on){ DLG.wait.push([lines, done, why]); return; }   // someone's still talking: this one goes next
-  DLG.on = true; DLG.q = lines; DLG.i = 0; DLG.done = done; DLG.hello = 0; DLG.why = why || null; DLG.undo = null; dlgShow(); document.body.classList.add('dlgOn'); }
-function dlgEnd(){ if (DLG.on) DLG.endAt = A.clock || 0; { const el = $('#dlg'); if (el && !el.hidden){ const q = el.getBoundingClientRect(); if (q.width) DLG.gone = {l:q.left, t:q.top, r:q.right, b:q.bottom, at:performance.now()}; } } DLG.on = false; DLG.done = null; DLG.hello = 0; DLG.why = DLG.undo = null; $('#dlg').hidden = true; dlgNudge(false); document.body.classList.remove('dlgOn'); bubbleWaitDone(); }   // close it without running its done step
+  DLG.on = true; DLG.q = lines; DLG.i = 0; DLG.done = done; DLG.hello = 0; DLG.why = why || null; DLG.undo = null; dlgShow(); document.body.classList.add('dlgOn'); placeToast(); }   // (the talk moves a caption's own place (body.dlgOn): it is fitted again in the same call, or for a frame it kept its old shift, over the square he needs: test-picture-guard 8, room 9 door at 960x540)
+function dlgEnd(){ if (DLG.on) DLG.endAt = A.clock || 0; { const el = $('#dlg'); if (el && !el.hidden){ const q = el.getBoundingClientRect(); if (q.width) DLG.gone = {l:q.left, t:q.top, r:q.right, b:q.bottom, at:performance.now()}; } } DLG.on = false; DLG.done = null; DLG.hello = 0; DLG.why = DLG.undo = null; $('#dlg').hidden = true; dlgNudge(false); document.body.classList.remove('dlgOn'); placeToast(); bubbleWaitDone(); }   // close it without running its done step (placeToast: the caption's own place moves back, as in dlgShow)
 // stop talking NOW (menu, new act, walked out of a demo): no done step, the demo's levers go back, your view is yours again. all: drop the queue too
 function dlgCancel(all){ const u = DLG.on && DLG.undo; dlgEnd(); u && u(); whyFocus(null); if (all){ DLG.wait = []; A.whyAt = null; } else dlgNext(); }
 function dlgNext(){ const w = !DLG.on && DLG.wait.shift(); if (w) dlgStart(...w); }
@@ -21345,6 +21346,11 @@ function toastFit(dt){ const t = $('#toast'); if (!t || typeof getComputedStyle 
   let y = nxr.length ? find(free2) : null, ow = false; if (y === null && nxr.length){ y = find(mk(texts.concat(nxr))); ow = y !== null; }   // (nowhere clear of the world AND the shape: over the world, clear of the texts and the shape; it takes no click there)
   if (y === null && nxr.length && !t.classList.contains('tight')){ t.classList.add('tight'); TF.t = 1e9; return; }   // (still nowhere: the same words, smaller (a 900x600 screen: two big lines had no gap above or below the shape), looked at again next frame)
   if (y === null) y = find(free); if (y === null && over){ ow = true; y = find(mk(texts.concat(others.filter(q => q.id === 'square'), ghostRects()))); if (y === null) y = find(mk(texts)); }
+  // (a1 polish, a1k3-wobbly3 s17-18: room 3, his dust landed at the door's CORNER; "Not touching! ... Fill the glowing square." had no clear
+  // height between the top buttons and the door's sign on a 900x600 screen and waited unseen, so two yellow squares came up with no word:
+  // "what are they?". In Act 1, an ANSWER to his click with nowhere clear first tries the same words smaller (as by the next green shape),
+  // still clear of every text, square, machine and piece he is working on; only then does it wait)
+  if (y === null && A.on && A.act === 1 && TOAST_ARB.shownAnswer && !t.classList.contains('tight')){ t.classList.add('tight'); TF.t = 1e9; return; }
   t.classList.toggle('overWorld', ow && y !== null);
   t.classList.toggle('waitClear', y === null);   // (nowhere clear: it waits unseen, as the area title does, never on top of another text)
   const dy = y === null ? TF.dy : Math.round(y - top0); TF.dy = dy; t.style.translate = dy ? '0 ' + dy + 'px' : ''; }
@@ -32343,6 +32349,7 @@ window.__game = {
     plaqueSight(x, y){ const e = cellPos(x, y); e.y = floorAt(x, y) + EYE; return (RECAP.plaques || []).filter(m => m.parent).map(m => { const p = m.position.clone(), v = e.clone().sub(p), d = v.length(), n = new THREE.Vector3(Math.sin(m.rotation.y), 0, Math.cos(m.rotation.y));
       const rc = new THREE.Raycaster(e, p.clone().sub(e).normalize(), 0, d - .1), hit = rc.intersectObjects([cellRoot, wallRoot], true).some(h => h.object.visible !== false && !(h.object.material && h.object.material.transparent && h.object.material.opacity < .5));
       return {word:m.userData.word, cell:cellAtWorld(p.x, p.z), facing:+(n.dot(v.normalize())).toFixed(2), blocked:hit, side:!!m.userData.plaqueSide}; }); },
+    troopPlan(id){ const r = ROOMS.find(q => q.id === id); return r && r.troop ? {roamOff:r.troop.roamOff || null, food:r.troop.food || null} : null; },   // (a1 polish: room 10's play squares and its banana run; test-a1-polish.js)
     flashInfo(){ return FLASH.list.map(m => ({cell:m.userData.cell.slice(), keep:m.userData.flash.keep, beam:!!m.userData.beam})); },
     endArrow(x, y){ const c = at(x, y), g = cellGroups[y*NX + x]; let m = null; if (g) g.traverse(o => { if (o.geometry === DUST_END_GEO) m = o; }); if (!m || !c || !(c.endDir >= 0)) return null;   // (Lane Q: how far the END's head reaches toward where it points (.5 = the square's edge), and its colour)
       m.updateWorldMatrix(true, false); const bb = new THREE.Box3().setFromObject(m), p = cellPos(x, y), [dx, dz] = DIRS[c.endDir]; return {dir:c.endDir, reach:dx > 0 ? bb.max.x - p.x : dx < 0 ? p.x - bb.min.x : dz > 0 ? bb.max.z - p.z : p.z - bb.min.z, color:m.material.color.getHex(), pw:c.pw}; },
