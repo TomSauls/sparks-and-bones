@@ -4537,6 +4537,9 @@ function markOnRay(cx, cy, take){
   return best;
 }
 let MARK_MISS = null;
+// (a2r217-wobbly4 s5-9: "Your turn!" still up, his click on the green shape only closed the talk and nothing said why; then he walked into the
+// shape's light. A click on a green shape, its piece in hand, ends the talk AND puts the piece (or says it is too far), as a lever's does)
+function ghostClickThrough(cx, cy){ const item = ITEMS[sel] && ITEMS[sel].id; if (!item || item === 'pick') return false; const m = markOnRay(cx, cy, false), far = !m && MARK_MISS === MARK_FAR_SAY(); MARK_MISS = null; if (!far && !(m && L && L.ghosts && L.ghosts.some(g => g.x === m.x && g.y === m.y && g.t === item))) return false; return putOnMark(cx, cy, 'use'); }
 function putOnMark(cx, cy, mode){
   const item = ITEMS[sel] && ITEMS[sel].id; if (!item) return false;
   const take = mode === 'break' || item === 'pick', m = markOnRay(cx, cy, take); if (!m){ if (MARK_MISS && !take && A.on){ TOAST_ARB.now = true; placeWhy(MARK_MISS); TOAST_ARB.now = false; MARK_MISS = null; return true; } return false; }   // (at once, never queued behind talk: r9i)
@@ -5273,7 +5276,7 @@ function actOnce(cx, cy, mode, how){
   if ($('#toast').classList.contains('show') && (A.clock || 0) - (A.toastAt || 0) > 600) hideToast();   // (round 7, s0075-s0077: "Not touching!" stayed up over the glowing squares)
   if (!DLG.on && ($('#toast') || {}).textContent === TALK_CLOSED) hideToast();   // (forest fix round 25, forest-run25h s0030-s0032: "Talk closed..." sat on for three clicks; it goes with the next one)
   { const q = DLG.gone; if (!DLG.on && q && mode === 'use' && A.on && A.act === APE_ACT /* (integration: the forest's rule, in the forest; elsewhere touch's tap guard and the Legs' clicks: test-touch's short tap) */ && performance.now() - q.at < (A.rt && A.rt.room ? 1500 : 6000) && cx >= q.l - 8 && cx <= q.r + 8 && cy >= q.t - 8 && cy <= q.b + 8){ DLG.gone = null; return; } }   // a tap meant for a talk box that has just gone: nothing (forest fix round 13, forest-run13h s0064: it put dust down; round 14, forest-run14h s0023: outside a test, 6 s)
-  if (DLG.on && !dlgThrough()){ if (A.on && A.act === APE_ACT && mode === 'use' && !CINE.on && !A.apeCine && dlgFinish()){ const lv = inFP() ? leverOnRay(cx, cy, pick(cx, cy)) : null; if (lv && interact(lv)){ syncVisuals(); return; } tapQuiet(); if (!DLG.on) showToast(TALK_CLOSED, false, 2600); return; } dlgAdvance(); if (!DLG.on) tapQuiet(); return; }   // (forest fix round 11: in the forest a click on the world finishes the talk)   // (a click ON a lever while someone talks: the talk ends AND the lever flips, forest-run18h s0036; fix round 18)
+  if (DLG.on && !dlgThrough()){ if (A.on && A.act === APE_ACT && mode === 'use' && !CINE.on && !A.apeCine && dlgFinish()){ const lv = inFP() ? leverOnRay(cx, cy, pick(cx, cy)) : null; if (lv && interact(lv)){ syncVisuals(); return; } if (inFP() && !DLG.on && !asking && ghostClickThrough(cx, cy)) return; tapQuiet(); if (!DLG.on) showToast(TALK_CLOSED, false, 2600); return; } dlgAdvance(); if (!DLG.on) tapQuiet(); return; }   // (forest fix round 11: in the forest a click on the world finishes the talk)   // (a click ON a lever while someone talks: the talk ends AND the lever flips, forest-run18h s0036; fix round 18)
   if (mode === 'use' || mode === 'break'){ itemCardHide(); toastStale(); }   // (round 30, legs-run31h s0038 / s0043: the item card goes on a click on the world; an old line goes on your next go, never stays over what you do next)
   if (A.gRide){ rideTap(cx, cy); return; }   // Act 3's ghost train ride
   { const ol = $('#offLine'); if (mode === 'use' && ol && !ol.hidden){ const r = ol.getBoundingClientRect(); if (cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8){ tapQuiet(); return; } } }   // (a tap on the strip of someone's line is for the strip, never the floor under it: forest-run20h step 10 put dust down through it. Fix round 20)
@@ -11293,6 +11296,10 @@ function apeDoneGoal(r){ const t = apeDoneGoal0(r), w = APE_WAYS.find(q => q.fro
   return APE_DONE_TAUGHT[r.id] ? t2.replace(/^Done! /, 'Done! ' + APE_DONE_TAUGHT[r.id] + ' ') : t2; }
 // (way24, a2l-beeline s0052 and a2m-wobbly s0104: Test 4's solved box said Test 3's words, word for word: it now says first what Test 4 showed)
 const APE_DONE_TAUGHT = {204:'BOTH keys ON: light OFF. That is NAND!'};   // (PLACEHOLDER, key room204.doneTaught: docs/reviews/word-lists/requests-way24.md)
+// (room221.doneOut, word list 2026-12-22-7: out of the purple door the old line stayed; from the landing to the foot of the giant tree's vine
+// the goal box names the BLUE dots and the vine)
+const DONE_OUT_SAY = 'You\'re OUT! Follow the BLUE dots to the giant tree. Climb its vine!';
+function apeDoneOut(){ if (!A.on || A.act !== APE_ACT || !APE_LOCK2 || !A.solved.has(221) || A.solved.has(210)) return false; const [x, y] = cellAtWorld(P.x, P.z); return Math.abs(x - APE_LAND[0]) <= 7 && y > 20 && y <= APE_LAND[1] + 6; }
 function apeDoneGoal0(r){
   if (r.id === APE_LAST) return 'Done! Follow the beam of light out of the mine.';
   if (APE_TELE[r.id] === 'land') return 'Done! The purple door is your way OUT. Go!';
@@ -11440,8 +11447,20 @@ function cartsFrame(dt){
   const ks = S.carts || []; A.cartMeshes = A.cartMeshes || [];
   while (A.cartMeshes.length > ks.length) decorRoot.remove(A.cartMeshes.pop());
   ks.forEach((k, i) => { let m = A.cartMeshes[i]; if (!m || !m.parent){ m = makeCart(k.col, k.room); decorRoot.add(m); A.cartMeshes[i] = m; const w = cartWorld(k); m.position.set(w.x, w.y, w.z); }
-    const w = cartWorld(k), a = Math.min(1, dt*.012); m.position.x += (w.x - m.position.x)*a; m.position.z += (w.z - m.position.z)*a; m.position.y = w.y; m.rotation.y = w.d % 2 ? Math.PI/2 : 0; });
+    const w = cartWorld(k), a = Math.min(1, dt*.012); m.position.x += (w.x - m.position.x)*a; m.position.z += (w.z - m.position.z)*a; m.position.y = w.y; m.rotation.y = w.d % 2 ? Math.PI/2 : 0;
+    cartWaitShow(m, k, w); });
 }
+// (a2r216-wanderer4 s8-10, a2r216-wobbly1 s8-10: his dust in, the cart sat still far off and nothing on IT said it needs a tap. A cart that
+// waits for a push, his pieces all in, hops and wears a bobbing gold arrow till he pushes it)
+function cartWaits(k){ const r = A.on && A.act === APE_ACT && A.rt && A.rt.room; if (!r || r.id !== k.room || r.check !== 'cart' || A.solved.has(r.id) || k.v || k.rest < 20 || !(r.sol && r.sol.length)) return false;
+  const here = p => !!p && k.x === p[0] && k.y === p[1], c = at(k.x, k.y); if (!c || (c.t === 'prail' && !c.lit) || here(k.home) || here(r.stationAt) || here(r.pitAt)) return false;
+  const lv = r.launchAt && at(...r.launchAt); if (r.launchAt && !(lv && (lv.on || lv.timer > 0))) return false;
+  return r.sol.every(q => { const p = at(q.x, q.y); return !!p && p.t === q.t; }); }
+function cartWaitShow(m, k, w){ const on = cartWaits(k); let ar = m.userData.arrow;
+  if (!on){ if (ar) ar.visible = false; m.userData.waits = false; return; }
+  if (!ar){ ar = m.userData.arrow = new THREE.Mesh(new THREE.ConeGeometry(.28, .5, 4), new THREE.MeshBasicMaterial({color:0xffe14a, fog:false})); ar.rotation.x = Math.PI; ar.raycast = () => {}; m.add(ar); }
+  const t = reduceMotion ? 0 : performance.now()*.006, hop = reduceMotion ? 0 : Math.abs(Math.sin(t))*.22;
+  ar.visible = true; m.userData.waits = true; m.position.y = w.y + hop; ar.position.y = 1.45 + (reduceMotion ? 0 : .12*Math.sin(t*1.3)); }
 // Foreman Digby: a naked mole-rat in a hard hat (real facts: their front teeth are OUTSIDE their lips, so they dig without eating dirt)
 function makeMoleRat(){
   const g = new THREE.Group(), pink = wm(0xe8a8a0), dk = wm(0xc88880), tooth = wm(0xfff4d8), dark = wm(0x141014);
@@ -11632,6 +11651,8 @@ function apeFrame(dt){
   if (!A.apeMet && A.zest && !A.apeIntroT && !DLG.on){ const d = Math.hypot(A.zest.position.x - P.x, A.zest.position.z - P.z);
     if (d < 8 || A.zestPoked){ A.zestPoked = false; A.apeIntroT = 1; apeZestFront(); dlgStart(APE_INTRO(), () => { A.lookTo = null; A.apeMet = true; advSaveSoon(); renderCard(); hostWalk(A.zest); hostWalk(A.greg); apeHostsTo(); }); } }   // (no glowing trail laid: Dr Zest walks you there; the dots are a hint, design guide 0c)
   { const [ex, ey] = cellAtWorld(P.x, P.z); if (ex >= APE_END.x0 && ex <= APE_END.x1 && ey >= APE_END.y0 && ey <= APE_END.y1 && A.room && A.room.id){ A.room = 'hub'; enterArea(null, 'hub'); } }   // the cavern and the desert are their own place
+  if (A.room && A.room.id === 221 && apeDoneOut()){ A.room = 'hub'; enterArea(null, 'hub'); }   // (room221.doneOut: the break-out drops you in the clearing, still counted as room 221, so its "purple door" line stayed up)
+  apeBoardsNear();
   // Dr Zest (and Greg) wait for you outside the next test
   const r = A.rt && A.rt.room; if (A.apeMet && r !== A.apeHostRoom && !DLG.on){ A.apeHostRoom = r; if (r && !(r === ROOMS[0] && A.solved.has(r.id))) apeHostsTo(r);   // (back into Test 1 after its pass: they are not called back to its door, fix round 28)
     if (r && (r.wrong || r.say) && !A.solved.has(r.id) && !(A.wrongSaid && A.wrongSaid.has(r.id))){ (A.wrongSaid = A.wrongSaid || new Set()).add(r.id); A.apeDue.push({at:(A.clock || 0) + 2500, fn:() => { if (A.rt && A.rt.room === r && !A.solved.has(r.id)){ const l = (r.wrong || r.say).map(([w, t]) => [w === GUIDE_NAME ? GUIDE : w, t]); l.soft = true; dlgStart(l); } }}); } }   // (a wrong idea, said out loud: the machine will show it wrong)
@@ -12619,6 +12640,13 @@ const APE_BOARDS = [   // the Institute's other boards (script-pass 23), on the 
   {key:'hammock', text:'THE GENERAL\'S HAMMOCK. DO NOT LIE IN IT.', pod:'hammock', h:1.7, w:2},
   {key:'lookout', text:'LOOKOUT. Look out.', pod:'lookout', h:1.7, w:2},
   {key:'siding', text:'PRACTICE SIDING. Crew only. You\'re crew.', pod:'siding', h:1.6, w:1}];   // (the siding is one cell wide: a wider board went into the rock)
+// (a2r203-wobbly2 s3-6, s9: walking to the green shape beside it he put his face in the room's board and saw only giant letters. A test's
+// board you are right up against steps out of the picture, and is back the moment you step away)
+const BOARD_NEAR = 2;
+function apeBoardsNear(){ for (const r of ROOMS){ const m = r.signMesh, q = r.signAt; if (!m || !q) continue;
+  const c = Math.cos(q.ry), s = Math.sin(q.ry), dx = camera.position.x - q.p.x, dz = camera.position.z - q.p.z, along = dx*c - dz*s, out = dx*s + dz*c;
+  const near = inFP() && !CINE.on && Math.hypot(Math.max(0, Math.abs(along) - q.w/2), out) < BOARD_NEAR;
+  if (near){ if (m.visible){ m.visible = false; m.userData.near = true; } } else if (m.userData.near){ m.visible = true; m.userData.near = false; } } }
 function apeSigns(g){
   const CW = 256, CH = 200, cv = document.createElement('canvas'); cv.width = 1024; cv.height = 2048; const x2 = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);   // 40 slots: 22 rooms + the boards
   const slot = (i, fn) => { const sx = (i % 4)*CW, sy = Math.floor(i / 4)*CH; x2.save(); x2.translate(sx, sy); fn(); x2.restore(); };
@@ -21366,6 +21394,7 @@ function hubCard(){
   if (A.act === APE_ACT && piecesLaid() === 4){ set(num, 'The Ape Planet'); set(nm, 'The Crystal Express'); set(goal, 'All four track pieces are laid! Walk up to the Express in the big cavern. All aboard!'); return; }
   if (A.act === FUN_ACT){ const [hx, hy] = cellAtWorld(P.x, P.z), hall = hx >= GHOST.x0 && hx <= GHOST.x1 && hy >= GHOST.y0 && hy <= GHOST.y1; set(num, 'The seaside funfair'); set(nm, A.funDone ? 'Escaped!' : hall ? 'The Ghost Train' : 'The pier');
     set(goal, !A.funMet ? (A.funIntroT ? 'The man in the big hat is the Captain. He\'s talking to you.' : 'Somebody in a big hat is waving. Go and say hello.') : A.funDone ? 'You escaped (back in TIME!). Ride the ghost train again, or build anything.' : A.solved.has(FUN_LAST) ? 'The show is on! RUN!' : A.solved.has(GT_LAST) && !A.gRode ? 'The ghost train is FIXED! Walk onto the cart at the station for a ride.' : A.gRode ? 'The Captain wants your ship! Through the gate by the station: Barold has a plan.' : FUN_ROOMS.some(q => A.solved.has(q.id)) ? 'Fix the rides to win the pier\'s sparks. Follow the beam of light to the next ride.' : 'Fix the rides to win the pier\'s sparks. Follow the glowing trail to the first ride!'); return; }
+  if (A.act === APE_ACT && apeDoneOut()){ set(num, 'The Ape Planet'); set(nm, 'The Institute'); set(goal, DONE_OUT_SAY); return; }
   if (A.act === APE_ACT){ set(num, 'The Ape Planet'); set(nm, A.apeDone ? 'All tests passed!' : A.apeMet ? 'The Institute' : 'The Landing Clearing'); set(goal, !A.apeMet ? 'Say HELLO. Someone with a clipboard is coming.' : A.solved.has(APE_LAST) ? 'Every test passed! Follow the beam.' : apeLanternLeads() ? (apeFromLab() ? apeWayGoal() : 'Pass Dr Zest\'s tests. Find the next WHITE-GREEN lantern.') : 'Pass Dr Zest\'s tests. Follow the beam of light to the next one.'); return; }
   set(num, A.act === FUN_ACT ? 'The funfair' : 'The jungle');
   set(nm, A.act === FUN_ACT ? (A.funDone ? 'Escaped!' : 'The space dock') : A.metBarold ? 'The temple steps' : 'Crash site');
@@ -23645,9 +23674,22 @@ function tutSpot(){
 // a hint's ghost piece bobs, so it can't be mistaken for the pale see-where-it-goes preview (playtest sweep: two identical pink squares)
 // the hint's ghost breathes (the aiming preview stays still): called every drawn frame, and by the tests' frames
 function hintPulse(now){ const k = reduceMotion ? .55 : .5 + .25*Math.sin(now*0.005); for (const m of hintMats) m.opacity = k; if (HINT_LINE){ HINT_LINE.transparent = true; HINT_LINE.opacity = reduceMotion ? 1 : .6 + .4*Math.sin(now*0.005); } }
-function ghostBobFrame(now){ if (!L || !L.ghosts) return; pathSquareFrame(); if (reduceMotion) return; for (const gh of L.ghosts) if (gh.mesh && gh.mesh.visible){ const u = gh.mesh.userData; if (u.targetMark){ targetMarkPulse(gh.mesh); continue; } if (u.y0 === undefined) u.y0 = gh.mesh.position.y; const still = gh.keep && ghostAllOther(gh); gh.mesh.position.y = still ? u.y0 : u.y0 + .07 + (ghostAllHand(gh) ? .16 : .06)*Math.sin(now*.005); } }
+function ghostBobFrame(now){ if (!L || !L.ghosts) return; pathSquareFrame(); torchCueFrame(now); if (reduceMotion) return; for (const gh of L.ghosts) if (gh.mesh && gh.mesh.visible){ const u = gh.mesh.userData; if (u.targetMark){ targetMarkPulse(gh.mesh); continue; } if (u.y0 === undefined) u.y0 = gh.mesh.position.y; const still = gh.keep && ghostAllOther(gh); gh.mesh.position.y = still ? u.y0 : u.y0 + .07 + (ghostAllHand(gh) ? .16 : .06)*Math.sin(now*.005); } }
 // (r.ghostAll, 511: all the round's shapes are up at once (a5u511-beeline1 s0022-s0097: one at a time, the slime's came up last, behind the
 // piston). The shape for the piece IN HIS HAND bounces, higher; the others stand still)
+// (a2r224-wobbly3 s12-13, a2r203-wobbly2 "a green shape I could see": a torch shape on a block's side is thin, mint inside the mint beam, and
+// often behind the lamp: the child could not tell which piece it wanted. A picture of the torch floats over it, drawn through everything)
+let TORCH_CUE = null;
+function torchCueFrame(now){
+  const gh = A.on && A.act === APE_ACT && L.ghosts.find(g => g.keep && g.t === 'torch' && (g.attach ?? -1) >= 0 && g.mesh && g.mesh.visible && (b => b && SOLID.has(b.t))(at(g.x + DIRS[g.attach][0], g.y + DIRS[g.attach][1])));
+  if (!gh){ if (TORCH_CUE) TORCH_CUE.visible = false; return; }
+  if (!TORCH_CUE){ const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), tx = new THREE.CanvasTexture(cv), img = new Image();
+    x.fillStyle = '#2a1a0c'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#f6ead0'; x.fillRect(4, 4, 56, 56);
+    img.onload = () => { x.imageSmoothingEnabled = false; x.drawImage(img, 8, 8, 48, 48); tx.needsUpdate = true; }; img.src = ICONS.torch;
+    TORCH_CUE = new THREE.Sprite(new THREE.SpriteMaterial({map:tx, depthTest:false, depthWrite:false, transparent:true, fog:false})); TORCH_CUE.scale.set(.42, .42, 1); TORCH_CUE.renderOrder = 12; TORCH_CUE.raycast = () => {}; }
+  if (TORCH_CUE.parent !== decorRoot) decorRoot.add(TORCH_CUE);
+  const p = cellPos(gh.x, gh.y); TORCH_CUE.position.set(p.x, floorAt(gh.x, gh.y) + 1.45 + (reduceMotion ? 0 : .06*Math.sin(now*.005)), p.z); TORCH_CUE.visible = true; TORCH_CUE.userData.at = [gh.x, gh.y];
+}
 function ghostAllHand(gh){ const r = A.on && A.rt && A.rt.room; return !!(r && r.ghostAll && gh.keep && ITEMS[sel] && ITEMS[sel].id === gh.t); }
 function ghostAllOther(gh){ const r = A.on && A.rt && A.rt.room; return !!(r && r.ghostAll && ITEMS[sel] && ITEMS[sel].id !== gh.t); }
 function tutSpotFollow(){ const sp = tut.spot; if (!sp || at(...sp)) return; const [px, py] = cellAtWorld(P.x, P.z); if (Math.hypot(sp[0] - px, sp[1] - py) <= 8) return;
@@ -32223,7 +32265,7 @@ window.__game = {
     trap(){ return A.apeTrapCut ? {t:A.apeTrapCut.t, said:A.apeTrapCut.said} : null; },
     sky(){ const c = A.apeSkyCap; return {far:camera.far, fogNear:scene.fog.near, fogFar:scene.fog.far, cap:c ? c.position.distanceTo(camera.position) : -1, capTop:c ? c.children[0].position.y : 0, stars:space.stars ? space.stars.material.opacity : 0, hemi:hemi.intensity, sun:sun.intensity, bg:'#' + scene.background.getHexString()}; },
     express(){ return {start:EXPRESS.start, tele:EXPRESS.tele, laid:piecesLaid(), ride:!!A.ride, rode:!!A.rode, teleT:A.teleT || 0, rt:A.ride ? A.ride.t : -1, cut:!!A.expressCut, cine:CINE.on}; }, skipRide(){ endRide(); },
-    carts(){ return (S.carts || []).map(k => ({x:k.x, y:k.y, t:k.t, v:k.v, room:k.room, rest:k.rest, home:k.home})); }, push(x, y){ return cartPush(x, y); }, cartGlow(){ const ks = S.carts || []; return (A.cartMeshes || []).map((m, i) => { let e = 0, w = 0; if (m) m.traverse(o => { const M = o.isMesh && o.material; if (!M || M.transparent) return; o.geometry.computeBoundingBox(); const z = o.geometry.boundingBox.getSize(new THREE.Vector3()), ar = z.x*z.y + z.y*z.z + z.x*z.z; w += ar; if (M.emissive) e += ar*M.emissiveIntensity*Math.max(M.emissive.r, M.emissive.g, M.emissive.b); }); const k = ks[i] || {}; return {room:k.room, x:k.x, y:k.y, glow:w ? +(e/w).toFixed(2) : 0, shown:!!(m && m.parent)}; }); }, cartPushes(){ return A.cartPushes || 0; }, funWayOut(){ const c = objectiveCell(); if (!c) return null; const p = funExitPath(c) || null; return {c, path:p ? p.map(v => cellAtWorld(v.x, v.z)) : null, rooms:p ? [...new Set(p.map(v => { const q = roomOf(...cellAtWorld(v.x, v.z)); return q ? q.id : 0; }))] : null}; }, cartFarN(){ return A.cartFarN || 0; }, cartTap(cx, cy){ return cartTap(cx, cy); },
+    boardNear(id, d){ const r = ROOMS.find(q => q.id === id), q = r.signAt; P.x = q.p.x + Math.sin(q.ry)*d; P.z = q.p.z + Math.cos(q.ry)*d; stepFP(0); advFrame(0, 0); apeFrame(16); return {seen:r.signMesh.visible}; }, torchCue(){ return TORCH_CUE && TORCH_CUE.visible && TORCH_CUE.parent ? TORCH_CUE.userData.at : null; }, carts(){ return (S.carts || []).map((k, i) => ({x:k.x, y:k.y, t:k.t, v:k.v, room:k.room, rest:k.rest, home:k.home, waits:!!(A.cartMeshes && A.cartMeshes[i] && A.cartMeshes[i].userData.waits)})); }, push(x, y){ return cartPush(x, y); }, cartGlow(){ const ks = S.carts || []; return (A.cartMeshes || []).map((m, i) => { let e = 0, w = 0; if (m) m.traverse(o => { const M = o.isMesh && o.material; if (!M || M.transparent) return; o.geometry.computeBoundingBox(); const z = o.geometry.boundingBox.getSize(new THREE.Vector3()), ar = z.x*z.y + z.y*z.z + z.x*z.z; w += ar; if (M.emissive) e += ar*M.emissiveIntensity*Math.max(M.emissive.r, M.emissive.g, M.emissive.b); }); const k = ks[i] || {}; return {room:k.room, x:k.x, y:k.y, glow:w ? +(e/w).toFixed(2) : 0, shown:!!(m && m.parent)}; }); }, cartPushes(){ return A.cartPushes || 0; }, funWayOut(){ const c = objectiveCell(); if (!c) return null; const p = funExitPath(c) || null; return {c, path:p ? p.map(v => cellAtWorld(v.x, v.z)) : null, rooms:p ? [...new Set(p.map(v => { const q = roomOf(...cellAtWorld(v.x, v.z)); return q ? q.id : 0; }))] : null}; }, cartFarN(){ return A.cartFarN || 0; }, cartTap(cx, cy){ return cartTap(cx, cy); },
     // a mine room's test drive: start lever OFF (the cart goes home), then ON; at a platform stop, power the platform and tap the cart
     exercise(id){ const r = ROOMS.find(q => q.id === id), lv = r && r.launchAt && at(...r.launchAt); if (!lv) return false; if (lv.on){ interact(lv); for (let i = 0; i < 20; i++) step(); } if (lv.t === 'button' && (S.carts || []).some(k => k.room === id && (k.x !== k.home[0] || k.y !== k.home[1]))){ interact(lv); for (let i = 0; i < 30; i++) step(); } interact(lv);
       let pushed = false; for (let i = 0; i < 260 && !A.solved.has(id); i++){ step();
