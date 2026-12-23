@@ -16290,7 +16290,9 @@ function recapTags(r){
   (r.walls || []).forEach(([x, y, , , name]) => { if (name) tag(x, y, name, 1.2); });   // (room 3's low WALL: "round the end of the WALL" names the thing you mean, in a hall full of columns)   // (a named output, like the SMALL bell or the BATS lamp, says its name)
   // cart rooms: where the cart starts, where it must stop, where it ends (c10 never found room 215's platform or its start lever)
   if (r.launchAt){ const c = at(...r.launchAt); if (c && RECAP_TAG_IN.has(c.t)) tag(...r.launchAt, 'start ' + recapName(c.t)); }
-  if (r.platformAt) tag(...r.platformAt, 'platform', .25); if (r.stationAt) tag(...r.stationAt, 'end', .25);
+  // (23 Dec leftovers, room 215: PLATFORM / END's arrows turned left, right, up as he turned his view, and read as "go that way". These two
+  // name a square of the floor: they always stand over it with the arrow DOWN, the same way in the world whatever his view)
+  if (r.platformAt) tag(...r.platformAt, 'platform', .25, {over:true}); if (r.stationAt) tag(...r.stationAt, 'end', .25, {over:true});
   if (A.act === APE_ACT && A.on){ const ent = entryOf(r), post = (w, x, y) => { RECAP.plaques = RECAP.plaques || []; RECAP.plaques.push(plaquePost(w, x, y, ent)); };   // (Lane K2: names ON the machine, plaquePost)
     (r.fixed || []).forEach(f => { if (f.t === 'lamp' && f.plaque){ const c = at(f.x, f.y); if (c && c.t === 'lamp') post(f.plaque, f.x, f.y); } });
     if (r.stationAt && r.pitAt){ post('CRYSTALS', ...r.stationAt); post('SLIME', ...r.pitAt); }
@@ -22661,7 +22663,7 @@ function seqStopBeat(){ const c = SEQ_STOP.cell; if (!c) return null; const v = 
 function seqStopLookTap(){ if (!seqStopLook() || CINE.on) return false; const b = seqStopBeat(); b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; SEQ_STOP.taps = (SEQ_STOP.taps || 0) + 1; return true; }
 function checkSeq(r, rt){
   const inp = pressedAt(...r.inputs[0]), lits = r.out.map(([x, y]) => outLit(x, y)), sig = buildSig(r), gap = r.gap || 1;
-  seqStopFrame(r);
+  seqStopFrame(r); seqRepGlowFrame(r, rt);
   const was = rt.prevLits || lits; rt.prevLits = lits;   // (dust is instant: valve 1 can open on the very tick the button goes down, so look at the tick before)
   if (inp && !rt.prevIn){ rt.t0 = was.some(Boolean) ? null : S.tick; rt.ts = lits.map(() => null); rt.sig0 = sig; rt.pwSeen = new Set(); rt.quiet = 0; if (was.some(Boolean) && !rt.openSaid){ rt.openSaid = true; sfx.nope(); baroldHelp('A valve is ALREADY open before you press the button. They should all start closed!', 8000); }
     if (rt.t0 != null){ seqStopClear(); rt.watch = true; renderCard(); } }   // (round 2: answered at once: the card says watch)
@@ -22682,11 +22684,18 @@ function checkSeq(r, rt){
     if (same && !rt.sameSaid){ rt.sameSaid = true; setTimeout(() => { if (A.on && A.rt && A.rt.room === r && !A.solved.has(r.id)) showToast(SEQ_SAME(same[0], same[1])); }, 4500); }
     return; }
   if (ts[0] < ts[1] && ts[1] < ts[2] && ts[1] - ts[0] >= gap && ts[2] - ts[1] >= gap){ solveRoom(r); return; }
+  // (23 Dec leftovers, the child's press "did nothing": the verdict was only a bubble over Barold, off the screen beside the button, and
+  // nothing showed what next. It goes in the box, as a shut valve's does, and two that opened together make the Repeater glow on the bar)
   plogEvent('wrong'); sfx.nope(); sfx.blub();
-  if (ts[0] === ts[1] && ts[1] === ts[2]) monkeySay('GLUG! All three opened at ONCE. Fuel everywhere! (Don\'t worry, it\'s very clean fuel.) It has to be 1, THEN 2, THEN 3.', 10000);
-  else if (!(ts[0] <= ts[1] && ts[1] <= ts[2])) monkeySay(`Ooh, wrong order: ${rt.seqText}. It has to be 1, then 2, then 3!`, 9000);
-  else monkeySay('Nearly! But some opened at the same moment. Make each one wait a bit LONGER than the one before.', 9000);
+  if (ts[0] === ts[1] && ts[1] === ts[2]) baroldHelp('GLUG! All three opened at ONCE. Fuel everywhere! (Don\'t worry, it\'s very clean fuel.) It has to be 1, THEN 2, THEN 3.', 10000);
+  else if (!(ts[0] <= ts[1] && ts[1] <= ts[2])) baroldHelp(`Ooh, wrong order: ${rt.seqText}. It has to be 1, then 2, then 3!`, 9000);
+  else baroldHelp('Nearly! But some opened at the same moment. Make each one wait a bit LONGER than the one before.', 9000);
+  if (same) rt.repGlow = {at:-1e9};
 }
+// the Repeater's square on the bar glows after valves opened together, until it is in his hand
+function seqRepGlowFrame(r, rt){ const g = rt.repGlow; if (!g) return; const k = ITEMS.findIndex(i => i.id === 'repeater'), b = hotbar.children[k]; if (!b) return;
+  if (sel === k || A.solved.has(r.id)){ rt.repGlow = null; b.classList.remove('need'); return; }
+  if ((A.clock || 0) - g.at < 3400) return; g.at = A.clock || 0; b.classList.remove('need'); void b.offsetWidth; b.classList.add('need'); }
 // the LAUNCH lever: nothing happens until every machine works (and the Skull has all its crystals); then the countdown
 function checkHeart(){
   if (A.act !== 1 || A.launching || A.launched) return;
@@ -23459,7 +23468,9 @@ function hintBuiltLine(r){ const b = bendIntoPart(r); if (b) return BEND_PART_SA
 // a PAST / So close line never comes twice in a row word for word (a7 s10, s14: he did what it said, the same line came back): the second
 // time it says he's still PAST and where the help is
 function pastOnce(rt, w, r){ if (!rt || !w) return w; const was = rt.pastLastSay; rt.pastLastSay = w;
-  const o = /PAST|So close/.test(w) && r && (alongsideOut(r) || recapPastOut(r)); if (o) pastPoint(o);   // (a1 fix 2: every PAST line shows WHICH machine: it flashes)
+  // (a1 fix 2: every PAST line shows WHICH machine: it flashes. 23 Dec leftovers: with ONE machine there is no "which", and room 4, which
+  // starts wired past its lamp, had an orange column over it as he walked in, unexplained: the Look! arrow only)
+  const o = /PAST|So close/.test(w) && r && (alongsideOut(r) || recapPastOut(r)); if (o){ if (pastGoals(r) > 1) pastPoint(o); else hintLook([o.x, o.y]); }
   if (w === was && /PAST|So close/.test(w)){ rt.pastLastSay = ''; return (o && pastGoals(r) > 1 ? PAST_WHICH_SAY : PAST_AGAIN_SAY)(o ? o.t : 'lamp'); }
   return w; }
 // a1 fix 2 (a1f7-wobbly3 s33-40: "Still PAST the lamp!" in a room of THREE lamps, "I could not tell which of 3 lamps or which line end was
@@ -24245,6 +24256,8 @@ function hudLayout(){
   // (placed in the bar's own box, so they keep their offsetParent: the name over the band, the strip over the name; on a touch screen, over the walk stick)
   if (HUDB.side){ const wb = innerHeight - (barHome() || {bottom: innerHeight}).bottom, nh = vis(E.nm) && E.nm.textContent.trim() ? E.nm.offsetHeight + 8 : 0, b0 = Math.max(innerHeight - band.b + 6, body.classList.contains('touchUI') ? 274 : 0) - wb, nb = Math.round(b0) + 'px', tb = Math.round(b0 + nh) + 'px';
     if (E.nm.style.bottom !== nb) E.nm.style.bottom = nb; if (E.tip.style.bottom !== tb) E.tip.style.bottom = tb; }
+  // (23 Dec leftovers, "the repeater's name is not shown when he picks it up": in the Fuel Valves the old wire in its groove counts as his
+  // squares, so the name just picked was gone before it was read. Just picked (.show, 2 s) it keeps off words and glowing squares only)
   // 2. what can make way does, while a world text (or, for the bottom ones, a square he is working on) is under it: it goes, never see-through
   const texts = live ? textRectsNow() : [], cr = canvas.getBoundingClientRect(), sq = live ? neededSquareRects() : [], bar = live ? baroldRect(cr) : null;
   const box = R => ({l:R.left, t:R.top, r:R.right, b:R.bottom}), hitR = (R, list) => list.some(q => Math.min(R.r, q.r) - Math.max(R.l, q.l) > 8 && Math.min(R.b, q.b) - Math.max(R.t, q.t) > 8), hits = (e, list) => vis(e) && hitR(box(e.getBoundingClientRect()), list);   // (any clipping of a world text counts, as the guard sees it)
@@ -24252,7 +24265,7 @@ function hudLayout(){
   // (a thing that has gone is judged by the place it had: it comes back once that place is clear, without flickering)
   const hitsAt = (e, list) => e && e.classList.contains('hudYield') && e._yR ? hitR(box(e._yR), list) : hits(e, list);
   const mach = live ? machineRects() : [], work = live ? workRects() : [];   // (the room's machines: the gate, the penguin box, the gold penguin, the lever)
-  yieldTo(E.tip, live && hitsAt(E.tip, texts.concat(sq, work, charRects()))); yieldTo(E.nm, live && hitsAt(E.nm, texts.concat(sq, work))); yieldTo(E.cr, false); bandSlide(E.cr, [E.gb, E.tb, E.card, E.hs], live ? texts : [], hitR);   // (r9i-wobbly s0009: the keys list on his dust line)
+  yieldTo(E.tip, live && hitsAt(E.tip, texts.concat(sq, work, charRects()))); yieldTo(E.nm, live && hitsAt(E.nm, texts.concat(sq, E.nm.classList.contains('show') ? [] : work))); yieldTo(E.cr, false); bandSlide(E.cr, [E.gb, E.tb, E.card, E.hs], live ? texts : [], hitR);   // (r9i-wobbly s0009: the keys list on his dust line)
   yieldTo(E.card, false); yieldTo(E.tb, false); tbPlace(E, live ? texts : [], hitR); bandSlide(E.card, [E.gb, E.tb, E.cr, E.hs], live ? texts : [], hitR);   /* (never the buttons: More and Hint are the child's way out. novice r9g s0043-s0046: they went while a sign was under them and he could not press Hint a second time. They slide along the top band to a clear place instead; with none, they stay) */ yieldTo(E.gb, live && A.act !== APE_ACT && !E.gb.classList.contains('open') && hitsAt(E.gb, texts));   // (the forest keeps its own goal-box rules: signDodge, roomRead)   // (the counter card and the buttons too: the GATE plaque clipped under More / Hint; a child turns, and they are back)
   HUDB.handAvoid = live ? texts.concat(sq, work, mach, bar ? [bar] : []) : [];
   // (Act 2 a2a-beeline s0033-s0045: the Redstone Dust card sat on the table's answer line. The part's card goes while it would sit on the
@@ -24447,9 +24460,10 @@ function spotTagsFrame(){
     // beside it: right, left, above, below. Each costs what it covers (another label, a wall sign, its own thing, another tagged thing),
     // how far the screen's edge pushed it, and a little for not being the usual place (right) or not where it was last frame (no flicker)
     let best = null; t.clean = false;
-    [[1, s.r + gap, cy - h/2], [-1, s.l - gap - w, cy - h/2], [2, cx - w/2, s.t - gap - h], [-2, cx - w/2, s.b + gap]].forEach(([side, l, tp], i) => {
+    (t.over ? [[2, cx - w/2, s.t - gap - h], [2, cx - w/2, s.t - gap - 2*h - 4], [2, cx - w/2, (s.t + s.b)/2 - h]]   // (t.over: only over its spot, the arrow down)
+      : [[1, s.r + gap, cy - h/2], [-1, s.l - gap - w, cy - h/2], [2, cx - w/2, s.t - gap - h], [-2, cx - w/2, s.b + gap]]).forEach(([side, l, tp], i) => {
       const f = fit(l, tp), R = {l:f.l, t:f.t, r:f.l + w, b:f.t + h};
-      let cost = i*25 + (side === t.side ? -40 : 0) + (t.kind === 'put' && A.act === APE_ACT ? (Math.abs(side) === 1 ? 1e7 : side === -2 ? 400 : 0) : 0) + (Math.abs(f.l - l) + Math.abs(f.t - tp))*3 + rectOver(R, s)*2;
+      let cost = i*25 + (side === t.side && !t.over ? -40 : 0) + (t.kind === 'put' && A.act === APE_ACT ? (Math.abs(side) === 1 ? 1e7 : side === -2 ? 400 : 0) : 0) + (Math.abs(f.l - l) + Math.abs(f.t - tp))*3 + rectOver(R, s)*2;
       const onL = placed.reduce((a, p) => a + rectOver(R, p), 0), onS = t.kind !== 'name' ? signs.reduce((a, g) => a + rectOver(R, g), 0) : 0, onB = t.kind === 'name' ? keepClear.reduce((a, g) => a + (rectOver(g, s) > .5*(g.r - g.l)*(g.b - g.t) ? 0 : rectOver(R, g)), 0) : 0;   // (not its own thing)
       cost += onB*12 + hudR.reduce((a2, g2) => a2 + rectOver(R, g2), 0)*9;
       cost += onL*8 + onS*6; if (!onL && !onS) t.clean = true;   // (t.clean: there was a place clear of the labels and the signs: test-ui-polish2.js)
