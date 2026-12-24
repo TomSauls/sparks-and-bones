@@ -4505,7 +4505,7 @@ function markShown(o){ for (; o && o !== world; o = o.parent) if (!o.visible) re
 function putMarkList(take){
   const out = [], seen = new Set();
   const add = (o, x, y, h) => { const k = x + ',' + y; if (seen.has(k) || !inb(x, y) || wallAt(x, y)) return; const c = at(x, y);
-    const held = ITEMS[sel] && ITEMS[sel].id, br = A.on && A.rt && A.rt.room, onDust = !take && br && br.ship && !A.solved.has(br.id) && roomOf(x, y) === br && o.userData.hintGhost && c && c.t === 'dust' && !c.locked && held !== 'dust' && L && L.ghosts && L.ghosts.some(g => g.x === x && g.y === y && g.t === held);   // (bay 34 round 3: in a Skull bay still to fix, a Hint's shape standing on his dust, its own piece in hand, is a target too, not only the dust's flat top, which the standing button can hide. ONLY there: a lab lesson's ghost never takes a filled square, test-rules)
+    const held = ITEMS[sel] && ITEMS[sel].id, br = A.on && A.rt && A.rt.room, onDust = !take && br && br.ship && !A.solved.has(br.id) && roomOf(x, y) === br && c && c.t === 'dust' && !c.locked && held !== 'dust' && (o.userData.hintGhost ? L && L.ghosts && L.ghosts.some(g => g.x === x && g.y === y && g.t === held) : !!o.userData.repMk && held === 'repeater');   // (bay 34 round 3: in a Skull bay still to fix, a Hint's shape standing on his dust, its own piece in hand, is a target too, not only the dust's flat top, which the standing button can hide. ONLY there: a lab lesson's ghost never takes a filled square, test-rules)
     if (take ? !(c && o.userData.take) : ((c && !onDust) || o.userData.take)) return; seen.add(k); out.push({x, y, h, o}); };
   for (const root of [ghostRoot, decorRoot]) for (const o of root.children){ const u = o.userData; if (!(u.targetMark || u.putMark || u.hintGhost) || !markShown(o)) continue;
     const low = u.padLook && !take && ITEMS[sel] && ITEMS[sel].id === 'dust';
@@ -4542,12 +4542,29 @@ let MARK_MISS = null;
 // (a2r217-wobbly4 s5-9: "Your turn!" still up, his click on the green shape only closed the talk and nothing said why; then he walked into the
 // shape's light. A click on a green shape, its piece in hand, ends the talk AND puts the piece (or says it is too far), as a lever's does)
 function ghostClickThrough(cx, cy){ const item = ITEMS[sel] && ITEMS[sel].id; if (!item || item === 'pick') return false; const m = markOnRay(cx, cy, false), far = !m && MARK_MISS === MARK_FAR_SAY(); MARK_MISS = null; if (!far && !(m && L && L.ghosts && L.ghosts.some(g => g.x === m.x && g.y === m.y && g.t === item))) return false; return putOnMark(cx, cy, 'use'); }
+// (bay 34 polish 5, a1t34-wobbly9 s35: a click meant for his repeater put ANOTHER one beside it, and he could not tell which he had changed.)
+// Holding the Repeater, a click whose line touches a repeater of yours (its slab, or its two torches) is a tap on it, never a new one beside
+// it. Anything solid, a shape or a glowing square nearer on the line still gets the click
+function repTapClick(cx, cy){
+  if (!inFP() || !ITEMS[sel] || ITEMS[sel].id !== 'repeater') return false;
+  const o = camera.position; _gr.set(o, clickRay(cx, cy).normalize()); let best = null, bt = Infinity;
+  for (const c of S.grid){ if (!c || c.t !== 'repeater' || c.locked) continue; const p = cellPos(c.x, c.y), f = floorAt(c.x, c.y);
+    if (p.distanceToSquared(o) > (REACH + 1)*(REACH + 1)) continue;
+    for (const [w, h] of [[.56, .2], [.26, .45]]){ _gb.min.set(p.x - w, f - .03, p.z - w); _gb.max.set(p.x + w, f + h, p.z + w);
+      if (_gr.intersectBox(_gb, _gv)){ const t = _gv.distanceTo(o); if (t < bt){ bt = t; best = c; } } } }
+  if (!best || bt > REACH) return false;
+  const h = pick(cx, cy, true); if (h && h.cell && h.cell !== best && h.cell.t !== 'dust' && h.point && h.point.distanceTo(o) < bt - .05) return false;
+  if (ghostRayT(cx, cy) < bt - .05) return false;
+  const m = markOnRay(cx, cy, false); MARK_MISS = null;
+  if (m){ const q = cellPos(m.x, m.y), f = floorAt(m.x, m.y); _gr.set(o, clickRay(cx, cy).normalize()); _gb.min.set(q.x - .5, f - .03, q.z - .5); _gb.max.set(q.x + .5, f + .5, q.z + .5); if (_gr.intersectBox(_gb, _gv) && _gv.distanceTo(o) < bt - .05) return false; }
+  if (!interact(best)) return false; swing(); syncVisuals(); return true; }
 function putOnMark(cx, cy, mode){
   const item = ITEMS[sel] && ITEMS[sel].id; if (!item) return false;
   const take = mode === 'break' || item === 'pick', m = markOnRay(cx, cy, take); if (!m){ if (MARK_MISS && !take && A.on){ TOAST_ARB.now = true; placeWhy(MARK_MISS); TOAST_ARB.now = false; MARK_MISS = null; return true; } return false; }   // (at once, never queued behind talk: r9i)
   if (!take && m.o.userData.hintGhost && A.rt && A.rt.room && A.rt.room.ship /* (fix round 2: the finale's rule in the Skull's bays, where its round 28 found it; in the temple rooms a click on a ghost puts the held piece in its square, wip/jungle-nav 12a. A choice for the Learning Reviewer) */ && L && L.ghosts && L.ghosts.some(g => g.x === m.x && g.y === m.y && g.t !== item)) return false;   // (round 28, quick pass legs-run29h: a torch in hand, a click on the STONE's ghost put the torch in its square, where it then stood in the way. A ghost of another part: ghostSnap says what the ghost is)
   swing();
   if (take){ const c = at(m.x, m.y); if (c) breakCell(c); return true; }
+  { const c = at(m.x, m.y); if (c && c.t === 'dust' && m.o.userData.repMk && bayWireRepeater(c)){ syncVisuals(); return true; } }   // (bay 34 polish 5, a1t34-wobbly9 s20: the yellow square stood over his dust, the click went through it and the repeater landed one square short, off the wire)
   const gh = L && L.ghosts && L.ghosts.find(g => g.x === m.x && g.y === m.y), att = gh && gh.t === item ? gh.attach ?? -1 : -1;
   let on = att >= 0 ? at(m.x + DIRS[att][0], m.y + DIRS[att][1]) : null;
   if (!on && item === 'torch'){ const bs = DIRS.map(([dx, dy]) => at(m.x + dx, m.y + dy)).filter(b => b && b.t === 'stone'); if (bs.length === 1) on = bs[0]; }   // (a glowing side square for a torch: it hangs on the block beside it)
@@ -5294,6 +5311,7 @@ function actOnce(cx, cy, mode, how){
   if (mode === 'use' && !asking && A.on && leverTagTap(cx, cy)) return;   // a lever's own name tag (LEVER, POKE...): flips it (wheel run 6, the Legs rule)
   if (mode === 'use' && !asking && A.on && mayaSignTap(cx, cy)) return;   // a Maya room's +1 / EMPTY / DAWN / REFEREE / RESET sign: presses the button under it (Act 4 audit; after his green shape: 404's EMPTY sign stands in front of it from the door)
   if (mode === 'use' && !asking && A.on && cartTap(cx, cy)) return;   // a tap on a minecart pushes it
+  if (mode === 'use' && !asking && repTapClick(cx, cy)) return;
   if (!asking && (mode === 'use' || mode === 'break') && !(!$('#why').hidden && locked) && putOnMark(cx, cy, mode)) return;   // a click on a glowing square or a ghost: THAT square (wip/jungle-nav e602beb, ported: Novice run 8, s0085)
   if (mode === 'use' && pokeMonkey(cx, cy)) return;
   if (!$('#why').hidden && locked){ if (cardQuiz()){ try { document.exitPointerLock(); } catch (_) {} return; } closeCard(); return; }
@@ -5438,11 +5456,13 @@ function pastShowMark(pb){ const r = frontRoom(); if (!r) return false; pb = pb 
 // Hint's green shape let a repeater take his dust's place. In a Skull bay still to fix, a repeater clicked onto his own (or the room's
 // old, loose) dust goes IN the wire there, in the dust's place, pointing on along the wire away from the switch (the way the power goes)
 const BAY_REP = {log:[]};
-function bayWireRepeater(c){ const r = A.rt && A.rt.room; if (!r || !r.ship || A.solved.has(r.id) || roomOf(c.x, c.y) !== r || !(r.give || []).includes('repeater')) return false;
+function bayWireRepeater(c, look){ const r = A.rt && A.rt.room;   // (look: only say which way it would point there)
+  if (!r || !r.ship || A.solved.has(r.id) || roomOf(c.x, c.y) !== r || !(r.give || []).includes('repeater')) return false;
   const wire = q => q && (q.t === 'dust' || q.t === 'repeater'), dist = new Map(), Q = [];
   (r.inputs || []).forEach(([x, y]) => { dist.set(x + ',' + y, 0); Q.push([x, y]); });
   while (Q.length){ const [x, y] = Q.shift(), d0 = dist.get(x + ',' + y); DIRS.forEach(([dx, dy]) => { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (dist.has(k) || !wire(at(nx, ny)) || roomOf(nx, ny) !== r) return; dist.set(k, d0 + 1); Q.push([nx, ny]); }); }
   let back = -1, bd = Infinity; DIRS.forEach(([dx, dy], i) => { const v = dist.get((c.x + dx) + ',' + (c.y + dy)); if (v != null && v < bd){ bd = v; back = i; } });
+  if (look) return back >= 0 ? opp(back) : camDir();
   const was = c; setCell(c.x, c.y, null);
   if (!placeSay('repeater', c.x, c.y, null, back >= 0 ? opp(back) : null)){ setCell(was.x, was.y, was); return false; }
   const nc = at(c.x, c.y);
@@ -6961,7 +6981,7 @@ function frame(now){
   pollPad(dt); menuUnderSync();
   zoneTitleFit(dt); toastFit(dt); handFit(dt); achFrameFit(); tipClock += dt; if (tipClock > 250){ tipClock = 0; if (!$('#hud').hidden) updateTip(); signDodge(); hudLayout(); }
   toastDodge();
-  if (inFP()){ stepFP(gdt); if (!lastTouch || padMode){ if (aimStale()){} else if (aimDue()){ const [cx,cy] = aimPoint(); hover(cx, cy); } } else if (outline.visible){ outline.visible = false; previewRoot.clear(); previewKey = ''; } hbDodgeFrame(gdt); holdMarkFrame(now); } else if (document.body.classList.contains('hbDodge')) document.body.classList.remove('hbDodge');
+  if (inFP()){ stepFP(gdt); if (!lastTouch || padMode){ if (aimStale()){} else if (aimDue()){ const [cx,cy] = aimPoint(); hover(cx, cy); } } else if (outline.visible){ outline.visible = false; previewRoot.clear(); previewKey = ''; } hbDodgeFrame(gdt); holdMarkFrame(now); handArrowFrame(); deckNameFrame(); } else if (document.body.classList.contains('hbDodge')) document.body.classList.remove('hbDodge');
   else { setFov(TOP_FOV); keyMoveOverhead(gdt); }
   advFrame(gdt, now); sprayFrame(gdt);
   runFx(gdt); sbFrame(gdt); achFrame(gdt); cornerFxFrame(gdt);
@@ -22640,7 +22660,7 @@ function shipSolved(r){
 //    hidden): same-moment valves are joined ("1 + 2 together"), and after every press the card draws WHEN each opened, his row over the
 //    wanted one (seqTimeHTML): a column is all at once, a staircase is one after another
 const SEQ_WATCH = 'Watch the valves!';   // (word list 2026-12-22-3, bay34.pressWatch)
-const SEQ_TOGETHER = g => g.join(' + ') + ' together';   // (word list 2026-12-22-3, bay34.together)
+const SEQ_TOGETHER = g => (g.length > 2 ? g.slice(0, -1).join(', ') + ' and ' + g[g.length - 1] : g.join(' and ')) + ' together';   // (bay34.together: script list 2026-12-24-1; no '+', it read as a sum)
 const SEQ_STOP_GAP = n => `Valve ${n} stayed shut! The power stops at the YELLOW square. Put dust there.`;   // (word list 2026-12-22-3, bay34.stopGap)
 const SEQ_STOP_BEND = n => `Valve ${n} stayed shut! Pick up the dust under the flashing RED post. It bends your wire.`;   // (word list 2026-12-22-3, bay34.stopBend)
 const SEQ_SAME = (p, q) => `And ${p} and ${q} opened at the SAME moment. Dust is instant!`;   // (word list 2026-12-22-3, bay34.sameMoment)
@@ -22649,7 +22669,7 @@ const SEQ_STOP = {log:[]};
 function seqReached(c){ return !!c && ((c.t === 'dust' && c.pw > 0) || ((c.t === 'repeater' || c.t === 'observer') && !!c.out)); }
 // the groups of valves in the order they opened: [[1, 2], [3]] (same tick = one group)
 function seqGroups(ts){ const g = []; ts.map((t, i) => [t, i]).filter(([t]) => t != null).sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([t, i]) => { const l = g[g.length - 1]; if (l && l.t === t) l.v.push(i + 1); else g.push({t, v:[i + 1]}); }); return g.map(q => q.v); }
-function seqText(ts){ const done = ts.every(t => t != null); return seqGroups(ts).map(v => v.length > 1 ? SEQ_TOGETHER(v) : String(v[0])).join(', ') + (done ? '' : ' (the rest stayed shut)'); }
+function seqText(ts){ const done = ts.every(t => t != null); return seqGroups(ts).map(v => v.length > 1 ? SEQ_TOGETHER(v) : String(v[0])).join(', then ') + (done ? '' : ' (the rest stayed shut)'); }
 // the card's little time picture: one lane per valve, a dot with its number at the moment it opened (an X: stayed shut). His row, then the wanted one
 function seqTimeHTML(r, rt){ const ts = rt.seqTs; if (!ts) return ''; const gap = Math.max(2, r.gap || 1), K = 12, X0 = 70, W = 224, n = ts.length;
   const lane = (y0, arr, lbl) => `<text x="1" y="${y0 + n*8 + 5}" font-size="15" font-weight="700" fill="#2b1a00">${lbl}</text>` + arr.map((t, i) => { const y = y0 + 8 + i*16;
@@ -22698,7 +22718,7 @@ function seqStopBeat(){ const c = SEQ_STOP.cell; if (!c) return null; const v = 
 function seqStopLookTap(){ if (!seqStopLook() || CINE.on) return false; const b = seqStopBeat(); b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; SEQ_STOP.taps = (SEQ_STOP.taps || 0) + 1; return true; }
 function checkSeq(r, rt){
   const inp = pressedAt(...r.inputs[0]), lits = r.out.map(([x, y]) => outLit(x, y)), sig = buildSig(r), gap = r.gap || 1;
-  seqStopFrame(r); seqRepGlowFrame(r, rt); seqRepMarksFrame(r, rt);
+  seqStopFrame(r); seqRepGlowFrame(r, rt); seqRepMarksFrame(r, rt); seqLooseFrame(r, rt);
   const was = rt.prevLits || lits; rt.prevLits = lits;   // (dust is instant: valve 1 can open on the very tick the button goes down, so look at the tick before)
   if (inp && !rt.prevIn){ rt.t0 = was.some(Boolean) ? null : S.tick; rt.ts = lits.map(() => null); rt.sig0 = sig; rt.pwSeen = new Set(); rt.quiet = 0; if (was.some(Boolean) && !rt.openSaid){ rt.openSaid = true; sfx.nope(); baroldHelp('A valve is ALREADY open before you press the button. They should all start closed!', 8000); }
     if (rt.t0 != null){ seqStopClear(); rt.watch = true; renderCard(); } }   // (round 2: answered at once: the card says watch)
@@ -22733,7 +22753,20 @@ function checkSeq(r, rt){
 // bay 34 polish 2 (a child held the Repeater after "all at once" and nothing showed WHERE it goes): while it is in his hand and valves have
 // opened together, the room's answer squares on valve 2's and valve 3's lines carry the yellow square, until that line has a repeater in it
 const SEQ_REPMK = new Map();
-function seqRepMarksClear(){ SEQ_REPMK.forEach(m => decorRoot.remove(m)); SEQ_REPMK.clear(); }
+function seqRepMarksClear(){ SEQ_REPMK.forEach(m => decorRoot.remove(m)); SEQ_REPMK.clear(); seqLooseClear(); }
+// (bay 34 polish 5, a1t34-wobbly9 s20-22: his repeater sat off the wire, the valves "opened at ONCE" again and nothing said it was not in it.)
+// After valves opened together, a repeater of his with no wire at its back or none at its front wears the RED square, in his hand or not
+const SEQ_LOOSE = new Map();
+function seqLooseClear(){ SEQ_LOOSE.forEach(m => decorRoot.remove(m)); SEQ_LOOSE.clear(); }
+function seqLooseCells(r, rt){ if (!rt.needRep || rt.t0 != null || A.solved.has(r.id)) return [];
+  const b = r.box, out = [];
+  for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++){ const c = at(x, y); if (!c || c.t !== 'repeater' || c.locked || r.sol.some(q => q.t === 'repeater' && q.x === x && q.y === y)) continue;
+    const d = c.dir || 0, back = nb(c, opp(d)), front = nb(c, d), wire = q => q && (q.t === 'dust' || q.t === 'repeater');
+    if (!(wire(back) || back && back.t === 'button') || !(wire(front) || front && front.t === 'lamp')) out.push([x, y]); }
+  return out; }
+function seqLooseFrame(r, rt){ const want = new Map(seqLooseCells(r, rt).map(c => [c.join(), c]));
+  SEQ_LOOSE.forEach((m, k) => { if (!want.has(k)){ decorRoot.remove(m); SEQ_LOOSE.delete(k); } });
+  want.forEach((c, k) => { if (!SEQ_LOOSE.has(k)){ const m = takeMark(c); decorRoot.add(m); SEQ_LOOSE.set(k, m); } }); }
 function seqRepCells(r, rt){ if (!rt.needRep || rt.t0 != null || A.solved.has(r.id) || (ITEMS[sel] || {}).id !== 'repeater') return [];
   const on = (p, q) => p.some(c => c[0] === q[0] && c[1] === q[1]), first = seqRoute(r, 0) || [], out = [];
   for (let i = 1; i < r.out.length; i++){ const own = (seqRoute(r, i) || []).filter(c => !on(first, c)); if (own.some(c => (at(...c) || {}).t === 'repeater')) continue;
@@ -22741,7 +22774,7 @@ function seqRepCells(r, rt){ if (!rt.needRep || rt.t0 != null || A.solved.has(r.
   return out; }
 function seqRepMarksFrame(r, rt){ const want = new Map(seqRepCells(r, rt).map(c => [c.join(), c]));
   SEQ_REPMK.forEach((m, k) => { if (!want.has(k)){ decorRoot.remove(m); SEQ_REPMK.delete(k); } });
-  want.forEach((c, k) => { let m = SEQ_REPMK.get(k); if (!m){ m = targetMarkMesh(c, true); decorRoot.add(m); SEQ_REPMK.set(k, m); } targetMarkPulse(m); }); }
+  want.forEach((c, k) => { let m = SEQ_REPMK.get(k); if (!m){ m = targetMarkMesh(c, true); m.userData.repMk = true; decorRoot.add(m); SEQ_REPMK.set(k, m); } targetMarkPulse(m); }); }
 // the Repeater's square on the bar glows after valves opened together, until it is in his hand
 function seqRepGlowFrame(r, rt){ const g = rt.repGlow; if (!g) return; const k = ITEMS.findIndex(i => i.id === 'repeater'), b = hotbar.children[k]; if (!b) return;
   if (sel === k || A.solved.has(r.id)){ rt.repGlow = null; b.classList.remove('need'); return; }
@@ -30143,6 +30176,29 @@ function rightWayMark(q){
   g.position.copy(cellPos(q.x, q.y)); g.position.y = floorAt(q.x, q.y) + .6; g.rotation.y = -q.dir*Math.PI/2 + (q.t === 'observer' ? Math.PI : 0);
   fxRoot.add(g); A.rightWay = Object.assign({}, q, {room:A.rt.room.id, g, slide});
 }
+// (bay 34 polish 5, a1t34-wobbly9 s17-19: "See the blue arrow" and there was none: it rode only on the piece's preview under the pointer, and
+// a resting mouse, a card or a finger has no preview.) While the bar says those words and no preview arrow is up, the arrow stands on the
+// yellow squares you can see; with none, on the square in the middle of your view (else two squares ahead), pointing as the part would
+const HAND_ARROWS = new THREE.Group(); world.add(HAND_ARROWS); let HAND_ARROW_KEY = '', HAND_ARROW_AT = -1e9;
+function handArrowWant(){
+  const n = $('#itemName'), it = ITEMS[sel]; if (!inFP() || !it || !FACE_PARTS.has(it.id) || !n || !(n.classList.contains('rest') || n.classList.contains('show')) || !/blue arrow/.test(n.textContent)) return [];
+  let up = false; previewRoot.traverse(o => { if (o.userData.faceArrow) up = true; }); if (up) return [];
+  camera.updateMatrixWorld(); const seen = (x, y) => { const v = cellPos(x, y); v.y = floorAt(x, y) + .55; v.project(camera); return v.z < 1 && Math.abs(v.x) < .85 && v.y < .8 && v.y > -.55; };
+  const arrow = (x, y) => { const c = at(x, y); if (c && c.t === 'dust' && it.id === 'repeater'){ const d = bayWireRepeater(c, true); if (d !== false) return {t:it.id, x, y, dir:d}; }
+    return {t:it.id, x, y, dir:it.id === 'repeater' || it.id === 'observer' ? camDir() : opp(camDir())}; };
+  const marks = [...SEQ_REPMK.values()].map(m => m.userData.cell).filter(c => seen(...c)); if (marks.length) return marks.map(c => arrow(...c));
+  const r = canvas.getBoundingClientRect(), h = pick(r.left + r.width/2, r.top + r.height/2, true);
+  if (h && seen(h.x, h.y)) return [arrow(h.x, h.y)];
+  const [px, py] = cellAtWorld(P.x, P.z), [dx, dy] = DIRS[camDir()];
+  for (const k of [2, 3, 1]){ const x = px + dx*k, y = py + dy*k; if (inb(x, y) && !wallAt(x, y)) return [arrow(x, y)]; }
+  return []; }
+function handArrowFrame(){
+  if ((A.clock || 0) - HAND_ARROW_AT < 120 && (A.clock || 0) >= HAND_ARROW_AT) return; HAND_ARROW_AT = A.clock || 0;
+  const want = handArrowWant(), key = want.map(q => [q.t, q.x, q.y, q.dir].join()).join(';'); if (key === HAND_ARROW_KEY) return; HAND_ARROW_KEY = key;
+  HAND_ARROWS.clear(); want.forEach(q => { const a = faceArrow(q, false); a.position.copy(cellPos(q.x, q.y)); a.position.y = floorAt(q.x, q.y); HAND_ARROWS.add(a); }); }
+// (bay 34 polish 5, a1t34-wobbly9 s39-48: the "Repeater" box stayed up after the room.) Up on the deck, out of a Skull bay, the name the bay
+// kept on the bar goes, as a picked part's name does there
+function deckNameFrame(){ const n = $('#itemName'); if (n && n.classList.contains('rest') && A.on && A.act === 1 && !(A.rt && A.rt.room) && onSummit() && !hbLead()) n.classList.remove('rest'); }
 function rightWayFrame(){ const W = A.rightWay; if (!W) return; const r = A.rt && A.rt.room, c = at(W.x, W.y);
   if (!A.on || !r || r.id !== W.room || A.solved.has(r.id) || (c && (c.t !== W.t || (c.dir || 0) === W.dir))){ rightWayMark(null); return; }
   W.slide.position.z = reduceMotion ? 0 : (W.t === 'observer' ? 1 : -1)*.3*(((A.clock || 0) % 900)/900 - .5); }
@@ -32388,7 +32444,7 @@ window.__game = {
   fp(){ return {on:inFP(), x:P.x, y:P.y, z:P.z, yaw:P.yaw, pitch:P.pitch}; },
   setView, keyDown(k, on){ keys[k] = on; },
   tp(x, y){ const c = cellPos(x, y); P.x = c.x; P.z = c.z; P.y = c.y; stepFP(0); },
-  frames(ms){ for (let t=0; t<ms; t+=16){ stepFP(16); if (A.on) advFrame(16, t); runFx(16); sbFrame(16); if (inFP()){ hbDodgeFrame(16); holdMarkFrame(t); } zoneTitleFit(16); toastDodge(); } },
+  frames(ms){ for (let t=0; t<ms; t+=16){ stepFP(16); if (A.on) advFrame(16, t); runFx(16); sbFrame(16); if (inFP()){ hbDodgeFrame(16); holdMarkFrame(t); } handArrowFrame(); deckNameFrame(); zoneTitleFit(16); toastDodge(); } },
   aimAt(x, y){ const c = cellPos(x, y); camera.position.set(P.x, P.y + EYE, P.z); const dx = c.x - P.x, dz = c.z - P.z; P.yaw = Math.atan2(-dx, -dz); P.pitch = -Math.atan2(EYE, Math.hypot(dx, dz)); stepFP(0); },
   monkeysNear(){ return TROOP.list.map(m => { const v = new THREE.Vector3(m.position.x, m.position.y + .3, m.position.z).sub(camera.position); return +v.length().toFixed(2); }).filter(d => d < 3).sort(); },
   aimHit(){ const [cx,cy] = centre(); const h = pick(cx, cy); return h ? {x:h.x, y:h.y, t:h.cell && h.cell.t, p:[P.x.toFixed(1), P.z.toFixed(1)], me:cellAtWorld(P.x, P.z)} : {none:true, me:cellAtWorld(P.x, P.z)}; },
@@ -32425,7 +32481,7 @@ window.__game = {
         glassMat:{emissive:M.lampGlass.emissive.getHex(), map:!!M.lampGlass.map},
         doorLocks:() => { let red = 0, key = 0; S.grid.forEach(c => { if (!c || c.t !== 'door') return; const g0 = cellGroups[c.y*NX + c.x]; if (g0) g0.traverse(o => { if (o.isMesh && o.material === M.hotOff) red++; if (o.isMesh && o.material === M.tgFace) key++; }); }); return {red, key}; },
         early:EARLY_GHOST.log.slice(), ghosts:() => (L && L.ghosts || []).filter(g => g.mesh && g.mesh.visible).map(g => [g.t, g.x, g.y, !!g.early, g.dir || 0]),
-        rightWay:() => A.rightWay ? {x:A.rightWay.x, y:A.rightWay.y, dir:A.rightWay.dir, shown:!!A.rightWay.g.parent, yaw:A.rightWay.g.rotation.y} : null, repTaps:() => A.repTapShown || 0,
+        rightWay:() => A.rightWay ? {x:A.rightWay.x, y:A.rightWay.y, dir:A.rightWay.dir, shown:!!A.rightWay.g.parent, yaw:A.rightWay.g.rotation.y} : null, repTaps:() => A.repTapShown || 0, handArrows:() => handArrowWant(), repMarks:() => [...SEQ_REPMK.values()].map(m => m.userData.cell), looseMarks:() => [...SEQ_LOOSE.values()].map(m => m.userData.cell), previewArrow:() => { let v = false; previewRoot.traverse(o => { if (o.userData.faceArrow) v = true; }); return v; }, blueArrows:() => HAND_ARROWS.children.length,
         stuck:() => A.rt ? A.rt.stuckT || 0 : -1, fixTip:() => A.fixTip ? {x:A.fixTip.x, y:A.fixTip.y, dir:A.fixTip.dir, turns:A.fixTip.turns || 0, say:A.fixTip.say} : null,
         placeReal:(t, x, y) => place(t, x, y), glowIn:() => A.rt ? {n:A.rt.glowInN || 0, used:Object.keys(A.rt.glowInUsed || {}), past:A.rt.bayPastN || 0} : null,
         flashes:() => FLASH.list.map(m => m.userData.cell ? m.userData.cell.slice() : null).filter(Boolean), feedsOut:(x, y) => feedsOut(A.rt.room, x, y),
