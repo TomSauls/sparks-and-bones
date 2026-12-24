@@ -6989,6 +6989,7 @@ function frame(now){
   if (!reduceMotion) clouds.forEach((c,i) => { c.position.x += dt*0.0006*(1+i*.2); if (c.position.x > 45) c.position.x = -45; });
   roomDecorFrame();
   if (A.shotCam) cineCamera(...A.shotCam);   // (screenshots and layout checks: a fixed camera, window.__game.shotCam)
+  tagsFrame();
   BUBBLES.forEach(b => { if (b.parent) bubbleKeep(b); });   // (again just before drawing: the speaker hops and walks after bubblesFrame, so its bubble is placed where it really is: novice9-room9)
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -16766,13 +16767,14 @@ function spotCovered(p){ const [tx, ty] = cellAtWorld(p.x, p.z), f = floorAt(tx,
   return n >= 3; }
 // is this spot really his to see? in the middle of the picture AND not under a panel of the HUD. playerSees alone answers 'yes' for a square under
 // the table card or Barold's box, so no Look! arrow came (bay 34 polish 7, a1u34-impatient4 s8-11). For a spot the words or a Hint name
-const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3(), MARK_PANELS = SPOT_PANELS.concat('topBtns', 'crystals', 'beatArrow', 'offLine', 'tut', 'idPop');   // (MARK_PANELS, and the spot tags: what a drawn mark keeps off)
+const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3(), MARK_PANELS = SPOT_PANELS.concat('topBtns', 'crystals', 'beatArrow', 'offLine', 'tut', 'idPop', 'hand', 'tip', 'itemName', 'achToast', 'hbRow', 'rideScore', 'rideBar', 'rideMsg', 'rideSay', 'rideScare');   // (MARK_PANELS, and the spot tags: what a drawn mark keeps off)
 function spotShown(p, frac, through){ if (!playerSees(p.x, p.y, p.z, frac) || (!through && spotCovered(p))) return false;
   camera.updateMatrixWorld(); const q = _spotV.set(p.x, p.y, p.z).project(camera), r = canvas.getBoundingClientRect(), x = r.left + (q.x + 1)/2*r.width, y = r.top + (1 - q.y)/2*r.height;
   return !panelRects(SPOT_PANELS).some(b => x > b.left && x < b.right && y > b.top && y < b.bottom); }
 // where those panels that are up stand on the page (HTML, over the whole picture: nothing in the world can be drawn above one)
-function panelRects(ids){ return ids.map(id => { const e = document.getElementById(id); if (!e || e.hidden || (id === 'toast' && !e.classList.contains('show')) || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null;
-  return e.getBoundingClientRect(); }).filter(Boolean); }
+const FADES = new Set(['tip', 'itemName', 'achToast']);
+function panelRects(ids){ return ids.map(id => { const e = document.getElementById(id); if (!e || e.hidden || (id === 'toast' && !e.classList.contains('show')) || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || (FADES.has(id) && +getComputedStyle(e).opacity < .02)) return null;   // (these fade to nothing: no panel then; the others count from the moment they start to show)
+  const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 ? r : null; }).filter(Boolean); }
 const seenAt = (x, z) => { const y = floorAtWorld(x, z); return [.25, .7, 1.15].some(h => playerSees(x, y + h, z)); };
 // a free spot to land in front of you: just ahead on the trail if you're on it, otherwise wherever you're looking
 function landSpot(TP){
@@ -19145,6 +19147,7 @@ function chaseGoalOne(want){ const now = A.clock || 0, G = A.chaseGoal || (A.cha
 // his bubble stays whole on the screen. Where it would stick out, it slides in (at the same distance), still over his side of the picture
 function bubbleOnScreen(){
   const m = A.monkey, b = m && m.userData.bubble; if (!b || !m.parent) return;
+  markBack(b);   // (its home is where it belongs, not where a panel last pushed it)
   if (!b.userData.home) b.userData.home = b.position.clone(); b.position.copy(b.userData.home);
   m.updateMatrixWorld(true); camera.updateMatrixWorld(); const v = b.getWorldPosition(new THREE.Vector3()).applyMatrix4(camera.matrixWorldInverse), depth = -v.z; if (depth < .6) return;
   const hh = depth*Math.tan(camera.fov*Math.PI/360), hw = hh*camera.aspect, ws = b.getWorldScale(new THREE.Vector3()), bx = ws.x/2, by = ws.y/2;
@@ -19159,6 +19162,7 @@ function bubbleOnScreen(){
 // under the boxes at the top (as Barold's does, bubbleOnScreen): never cut off)
 function thiefBubble(T){
   const m = T.m, b = m.userData.bubble; if (!b) return;
+  markBack(b);
   if (!b.userData.home) b.userData.home = b.position.clone(); b.position.copy(b.userData.home);
   b.visible = !!T.inPic && inFP() && !CINE.on; if (!b.visible) return;
   if (b.material.depthTest){ b.material.depthTest = false; b.renderOrder = 8; }   // (own playthrough: a trunk in front cut its bubble in half: its words are talk, drawn over the trees)
@@ -20755,7 +20759,8 @@ function bubbleSize(b){ const u = b.userData; if (!u.s0){ u.s0 = [b.scale.x, b.s
 // it (fix round 3: Barold's bubble covered "That piece has a gold edge...", and one was cut off at the top edge)
 const _bkA = new THREE.Vector3(), _bkB = new THREE.Vector3(), _bkS = new THREE.Vector3(), _bkU = new THREE.Vector3();
 function bubbleKeep(b){
-  const m = b.material; if (!b.parent || !inFP()){ if (b.userData.dodged){ m.opacity = 1; b.userData.dodged = false; } return; }
+  markBack(b);
+  const m = b.material; if (!b.parent || !inFP()){ if (b.userData.dodged){ m.opacity = 1; b.userData.dodged = false; } if (b.parent && b.visible) standBeside(b); return; }
   { const u = b.userData; if (u.px0 === undefined){ u.px0 = b.position.x; u.pz0 = b.position.z; } else { b.position.x = u.px0; b.position.z = u.pz0; } }   // (its own place over the head each frame: the side step below never adds up)
   b.updateMatrixWorld(); b.getWorldPosition(_bkA); b.getWorldScale(_bkS); const h = _bkS.y, w = _bkS.x;
   camera.updateMatrixWorld(); _bkU.setFromMatrixColumn(camera.matrixWorld, 1); _bkB.copy(_bkA).addScaledVector(_bkU, h/2).project(camera); const ty = _bkB.y, tz = _bkB.z; _bkB.copy(_bkA).addScaledVector(_bkU, -h/2).project(camera); const by = _bkB.y;   // (top and bottom along the screen's up)
@@ -20776,15 +20781,14 @@ function bubbleKeep(b){
   if (tz < 1){ const rt = _bkS.setFromMatrixColumn(camera.matrixWorld, 0).clone(), ex = sx => { _bkB.copy(_bkA).addScaledVector(rt, sx*w/2).project(camera); return (_bkB.x + 1)/2*innerWidth; };
     const l = Math.min(ex(-1), ex(1)), r = Math.max(ex(-1), ex(1)), pad = 6; let dpx = l < pad ? pad - l : r > innerWidth - pad ? innerWidth - pad - r : 0; if (r - l > innerWidth - 2*pad) dpx = 0;
     if (dpx && r - l > 1){ const wp = _bkA.clone().addScaledVector(rt, dpx*w/(r - l)); b.parent.updateMatrixWorld(); const lp = b.parent.worldToLocal(wp); b.position.x = lp.x; b.position.z = lp.z; b.updateMatrixWorld(); b.getWorldPosition(_bkA); } }
-  // (a toast moves off the bubble now, toastFit; the bubble still gives way to the top boxes if it can't get clear of them, and then it
-  // goes, never see-through: art rule B.4)
-  let dodge = false; if (tz < 1){ const rt = _bkS.setFromMatrixColumn(camera.matrixWorld, 0); let l = 1e9, t = 1e9, r = -1e9, bt = -1e9;
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]){ _bkB.copy(_bkA).addScaledVector(rt, sx*w/2).addScaledVector(_bkU, sy*h/2).project(camera); const X = (_bkB.x + 1)/2*innerWidth, Y = (1 - _bkB.y)/2*innerHeight; l = Math.min(l, X); r = Math.max(r, X); t = Math.min(t, Y); bt = Math.max(bt, Y); }
-    dodge = BUB_HUD.some(id => { const e = $(id); if (!e || e.hidden || !e.getClientRects().length) return false;   /* (not offsetParent: the held part and the achievement are fixed, so theirs is always null) */ const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || +cs.opacity < .02) return false; const q = e.getBoundingClientRect(); return q.width > 2 && Math.min(r, q.right) - Math.max(l, q.left) > 4 && Math.min(bt, q.bottom) - Math.max(t, q.top) > 4; }); b.userData.scr = [l, t, r, bt].map(Math.round); }
+  // (a box over it: its words stand beside the box, as the drawn marks do (standClear). Only with no room there at all does it go, never
+  // see-through: art rule B.4)
+  const dodge = tz < 1 && b.visible && !standBeside(b);
+  if (tz < 1){ const rt = _bkS.setFromMatrixColumn(camera.matrixWorld, 0); b.getWorldPosition(_bkA); b.getWorldScale(_bkB); const bw = _bkB.x, bh = _bkB.y; let l = 1e9, t = 1e9, r = -1e9, bt = -1e9;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]){ _bkB.copy(_bkA).addScaledVector(rt, sx*bw/2).addScaledVector(_bkU, sy*bh/2).project(camera); const X = (_bkB.x + 1)/2*innerWidth, Y = (1 - _bkB.y)/2*innerHeight; l = Math.min(l, X); r = Math.max(r, X); t = Math.min(t, Y); bt = Math.max(bt, Y); }
+    b.userData.scr = [l, t, r, bt].map(Math.round); }
   if (dodge !== !!b.userData.dodged){ b.userData.dodged = dodge; m.transparent = true; m.opacity = dodge ? 0 : 1; }
 }
-// (the page's own boxes a bubble never shows under: it moves below the top ones if it can, else it goes until it is clear)
-const BUB_HUD = ['#goalBox', '#hintStrip', '#card', '#crystals', '#topBtns', '#hand', '#tip', '#itemName', '#achToast'];
 function bubblesFrame(dt){   // each new word redraws the same canvas and texture (no new texture per word)
   BUBBLES.forEach(b => { const T = b.userData.type; if (!T || !b.parent){ BUBBLES.delete(b); if (T && (T.shown < T.n || T.t < T.hold)) T.superseded = true; bubbleMissCheck(b); return; }   // (taken down early for a newer line: that one says what's going on now)
     T.t += dt; bubbleSeenFrame(b, T, dt); bubbleSize(b); bubbleFit(b); bubbleKeep(b);
@@ -30226,12 +30230,13 @@ function rightWayMark(q){
 // beside it: moved flat to the screen, the shortest way that is clear of every panel and still on screen (no room for all of it, a talk box
 // up on a small screen: a smaller mark); back home once that is clear. Your view is not turned.
 // corners(add): calls add() with each corner of the mark in the camera's view space (meshCorners, spriteCorners)
-const _mkV = new THREE.Vector3(), _mkC = new THREE.Vector3(), _mkAt = new THREE.Vector3(), _mkRt = new THREE.Vector3(), _mkUp = new THREE.Vector3(), _mkHome = new THREE.Vector3(), _mkFull = new THREE.Vector3();
+const _mkS = new THREE.Vector3(), _mkV = new THREE.Vector3(), _mkC = new THREE.Vector3(), _mkAt = new THREE.Vector3(), _mkRt = new THREE.Vector3(), _mkUp = new THREE.Vector3(), _mkHome = new THREE.Vector3(), _mkFull = new THREE.Vector3();
 function meshCorners(mesh, add){ const pos = mesh.geometry.attributes.position;
   for (let i = 0; i < pos.count; i++) add(_mkV.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse)); }
-function spriteCorners(s, add){ _mkC.setFromMatrixPosition(s.matrixWorld).applyMatrix4(camera.matrixWorldInverse); const k = s.material.sizeAttenuation ? 1 : -_mkC.z;   // (a sprite faces you; one that keeps its size on screen grows with its distance)
-  for (const u of [0, 1]) for (const v of [0, 1]) add(_mkV.set(_mkC.x + (u - s.center.x)*s.scale.x*k, _mkC.y + (v - s.center.y)*s.scale.y*k, _mkC.z)); }
-function standClear(o, corners){
+function spriteCorners(s, add){ _mkC.setFromMatrixPosition(s.matrixWorld).applyMatrix4(camera.matrixWorldInverse); const k = s.material.sizeAttenuation ? 1 : -_mkC.z, w = s.getWorldScale(_mkS);   // (a sprite faces you; one that keeps its size on screen grows with its distance)
+  for (const u of [0, 1]) for (const v of [0, 1]) add(_mkV.set(_mkC.x + (u - s.center.x)*w.x*k, _mkC.y + (v - s.center.y)*w.y*k, _mkC.z)); }
+// -> false: still under a panel (no room beside it). opts.ps: the panels' boxes, already read; opts.ok(x, y): may it stand that far (page pixels) from home
+function standClear(o, corners, opts = {}){
   const r = canvas.getBoundingClientRect(), th = Math.tan(camera.fov*Math.PI/360), home = _mkHome.copy(o.position), full = _mkFull.copy(o.scale);
   camera.updateMatrixWorld();
   // its box on the page; null: (part of) it is behind you
@@ -30239,22 +30244,49 @@ function standClear(o, corners){
     corners(v => { if (v.z > -.1){ behind = true; return; } v.applyMatrix4(camera.projectionMatrix); const x = r.left + (v.x + 1)/2*r.width, y = r.top + (1 - v.y)/2*r.height;
       b.left = Math.min(b.left, x); b.right = Math.max(b.right, x); b.top = Math.min(b.top, y); b.bottom = Math.max(b.bottom, y); });
     return behind ? null : b; };
+  let clear = true;
   for (const size of [1, .75, .55]){
     o.scale.copy(full).multiplyScalar(size); o.position.copy(home); let b = box();
     if (!b || b.right <= r.left || b.left >= r.right || b.bottom <= r.top || b.top >= r.bottom) break;   // (not on your screen: nothing to keep off)
-    const ps = panelRects(MARK_PANELS).concat([...document.querySelectorAll('#spotTags .spotTag:not([hidden])')].map(e => e.getBoundingClientRect())), M = 8,   // ("STAND HERE" is a label over the picture too)
+    const ps = opts.ps || markPanelRects(), M = 8,
        over = (q, x, y) => ps.some(p => q.left + x < p.right + 2 && q.right + x > p.left - 2 && q.top + y < p.bottom + 2 && q.bottom + y > p.top - 2);
     if (!over(b, 0, 0)) break;
-    const fits = (x, y) => b.left + x >= r.left && b.right + x <= r.right && b.top + y >= r.top && b.bottom + y <= r.bottom && !over(b, x, y);
+    const fits = (x, y) => b.left + x >= r.left && b.right + x <= r.right && b.top + y >= r.top && b.bottom + y <= r.bottom && !over(b, x, y) && (!opts.ok || opts.ok(x, y));
     for (let k = 0; k < 4 && b && !fits(0, 0); k++){
       const xs = [0], ys = [0]; for (const p of ps){ xs.push(p.left - M - b.right, p.right + M - b.left); ys.push(p.top - M - b.bottom, p.bottom + M - b.top); }
       let best = null, bd = 1e18; for (const x of xs) for (const y of ys){ const d = x*x + y*y; if (d < bd && fits(x, y)){ best = [x, y]; bd = d; } }
       if (!best) break;
       const wpp = 2*th*-_mkAt.setFromMatrixPosition(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z/r.height;   // (world units to a page pixel, at its distance)
-      o.position.addScaledVector(_mkRt.setFromMatrixColumn(camera.matrixWorld, 0), best[0]*wpp).addScaledVector(_mkUp.setFromMatrixColumn(camera.matrixWorld, 1), -best[1]*wpp);
+      _mkAt.setFromMatrixPosition(o.matrixWorld).addScaledVector(_mkRt.setFromMatrixColumn(camera.matrixWorld, 0), best[0]*wpp).addScaledVector(_mkUp.setFromMatrixColumn(camera.matrixWorld, 1), -best[1]*wpp);
+      o.position.copy(o.parent ? o.parent.worldToLocal(_mkAt) : _mkAt);   // (a bubble hangs from somebody turned and walking)
       b = box(); }
-    if (b && fits(0, 0)) break; }
+    clear = !!(b && fits(0, 0)); if (clear) break; }
   o.updateMatrixWorld(true);
+  return clear;
+}
+const markPanelRects = () => panelRects(MARK_PANELS).concat([...document.querySelectorAll('#spotTags .spotTag:not([hidden])')].map(e => e.getBoundingClientRect()));   // ("STAND HERE" is a label over the picture too)
+// WORDS (speech bubbles, name tags) are not placed afresh each frame as the marks above are, so their home is remembered: markBack puts a moved
+// one back (each number only if nobody else has set it since), then standBeside moves it again if a panel is still over it. No room: it stays home
+function markBack(o){ const s = o.userData.stood; if (!s) return; o.userData.stood = null;
+  for (const k of ['x', 'y', 'z']){ if (o.position[k] === s.put[k]) o.position[k] = s.from[k]; if (o.scale[k] === s.size[k]) o.scale[k] = s.full[k]; } }
+function standBeside(o, opts){ const from = o.position.clone(), full = o.scale.clone(), ok = standClear(o, add => spriteCorners(o, add), opts);
+  if (!ok){ o.position.copy(from); o.scale.copy(full); o.updateMatrixWorld(true); }
+  else if (!o.position.equals(from) || !o.scale.equals(full)) o.userData.stood = {from, full, put:o.position.clone(), size:o.scale.clone()};
+  return ok; }
+// the name tags on things (labelSprite: the lever letters, CUP, +1, EMPTY...). A tag under a panel stands beside it, but never nearer another
+// tag's thing than its own (it would name the wrong one). Only the tags near you: far rooms' tags are left alone
+const _tagV = new THREE.Vector3();
+function tagsFrame(){
+  const tags = [];
+  for (const root of [labelRoot, decorRoot]) for (const o of root.children){ if (!o.isSprite || o.userData.label === undefined) continue; markBack(o);
+    if ($('#hud').hidden || CINE.on || !o.visible || !root.visible) continue; o.updateMatrixWorld(true); _tagV.setFromMatrixPosition(o.matrixWorld);
+    if (Math.hypot(_tagV.x - P.x, _tagV.z - P.z) < 14) tags.push(o); }
+  if (!tags.length) return;
+  camera.updateMatrixWorld(); const r = canvas.getBoundingClientRect();
+  const at = tags.map(o => { const q = _tagV.setFromMatrixPosition(o.matrixWorld).project(camera), x = r.left + (q.x + 1)/2*r.width, y = r.top + (1 - q.y)/2*r.height; return q.z < 1 && x > r.left && x < r.right && y > r.top && y < r.bottom ? [x, y] : null; });
+  let ps = null;
+  tags.forEach((o, i) => { const me = at[i]; if (!me) return; ps = ps || markPanelRects();
+    standBeside(o, {ps, ok:(x, y) => at.every((q, j) => j === i || !q || Math.hypot(me[0] + x - q[0], me[1] + y - q[1]) >= Math.hypot(x, y))}); });
 }
 // (bay 34 polish 5, a1t34-wobbly9 s17-19: "See the blue arrow" and there was none: it rode only on the piece's preview under the pointer, and
 // a resting mouse, a card or a finger has no preview.) While the bar says those words and no preview arrow is up, the arrow stands on the
@@ -32527,7 +32559,7 @@ window.__game = {
   fp(){ return {on:inFP(), x:P.x, y:P.y, z:P.z, yaw:P.yaw, pitch:P.pitch}; },
   setView, keyDown(k, on){ keys[k] = on; },
   tp(x, y){ const c = cellPos(x, y); P.x = c.x; P.z = c.z; P.y = c.y; stepFP(0); },
-  frames(ms){ for (let t=0; t<ms; t+=16){ stepFP(16); if (A.on) advFrame(16, t); runFx(16); sbFrame(16); if (inFP()){ hbDodgeFrame(16); holdMarkFrame(t); } handArrowFrame(); deckNameFrame(); zoneTitleFit(16); toastDodge(); } },
+  frames(ms){ for (let t=0; t<ms; t+=16){ stepFP(16); if (A.on) advFrame(16, t); runFx(16); sbFrame(16); if (inFP()){ hbDodgeFrame(16); holdMarkFrame(t); } handArrowFrame(); deckNameFrame(); zoneTitleFit(16); toastDodge(); tagsFrame(); BUBBLES.forEach(b => { if (b.parent) bubbleKeep(b); }); } },   // (last, as before drawing: frame())
   aimAt(x, y){ const c = cellPos(x, y); camera.position.set(P.x, P.y + EYE, P.z); const dx = c.x - P.x, dz = c.z - P.z; P.yaw = Math.atan2(-dx, -dz); P.pitch = -Math.atan2(EYE, Math.hypot(dx, dz)); stepFP(0); },
   monkeysNear(){ return TROOP.list.map(m => { const v = new THREE.Vector3(m.position.x, m.position.y + .3, m.position.z).sub(camera.position); return +v.length().toFixed(2); }).filter(d => d < 3).sort(); },
   aimHit(){ const [cx,cy] = centre(); const h = pick(cx, cy); return h ? {x:h.x, y:h.y, t:h.cell && h.cell.t, p:[P.x.toFixed(1), P.z.toFixed(1)], me:cellAtWorld(P.x, P.z)} : {none:true, me:cellAtWorld(P.x, P.z)}; },
