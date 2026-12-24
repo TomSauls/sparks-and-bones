@@ -16766,7 +16766,7 @@ function spotCovered(p){ const [tx, ty] = cellAtWorld(p.x, p.z), f = floorAt(tx,
   return n >= 3; }
 // is this spot really his to see? in the middle of the picture AND not under a panel of the HUD. playerSees alone answers 'yes' for a square under
 // the table card or Barold's box, so no Look! arrow came (bay 34 polish 7, a1u34-impatient4 s8-11). For a spot the words or a Hint name
-const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3(), MARK_PANELS = SPOT_PANELS.concat('topBtns', 'crystals', 'beatArrow', 'offLine');   // (MARK_PANELS, and the spot tags: what a drawn mark keeps off)
+const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3(), MARK_PANELS = SPOT_PANELS.concat('topBtns', 'crystals', 'beatArrow', 'offLine', 'tut', 'idPop');   // (MARK_PANELS, and the spot tags: what a drawn mark keeps off)
 function spotShown(p, frac, through){ if (!playerSees(p.x, p.y, p.z, frac) || (!through && spotCovered(p))) return false;
   camera.updateMatrixWorld(); const q = _spotV.set(p.x, p.y, p.z).project(camera), r = canvas.getBoundingClientRect(), x = r.left + (q.x + 1)/2*r.width, y = r.top + (1 - q.y)/2*r.height;
   return !panelRects(SPOT_PANELS).some(b => x > b.left && x < b.right && y > b.top && y < b.bottom); }
@@ -19647,14 +19647,15 @@ function youMarkFrame(){
   const on = (A.on || isFree()) && !inFP() && !!L && !$('#hud').hidden && (S.mode === 'adventure' || isFree());   // (Free Build too: Novice run 8 couldn't find himself or his build from the sky)
   if (!on){ if (A.youMark) A.youMark.visible = false; if (A.youRing) A.youRing.visible = false; return; }
   // (small and see-through, just over your head: re-run 2's c03, c08 and c21 said the big YOU tag covered the build)
-  if (!A.youMark){ A.youMark = textSprite('YOU', {w:90, fs:34, scale:2.2, tail:true}); A.youMark.material.depthTest = false; A.youMark.material.sizeAttenuation = false; A.youMark.material.opacity = .7; A.youMark.userData.k = .042/A.youMark.scale.y; A.youMark.scale.multiplyScalar(A.youMark.userData.k);   // (the same size on screen, however far out the view is)
+  if (!A.youMark){ A.youMark = textSprite('YOU', {w:90, fs:34, scale:2.2, tail:true}); A.youMark.material.depthTest = false; A.youMark.material.sizeAttenuation = false; A.youMark.material.opacity = .7; A.youMark.userData.k = .042/A.youMark.scale.y; A.youMark.scale.multiplyScalar(A.youMark.userData.k); A.youMark.userData.full = A.youMark.scale.clone();   // (the same size on screen, however far out the view is)
     A.youMark.renderOrder = 998; A.youMark.userData.youMark = true; world.add(A.youMark); }   // (on the world, not labelRoot: a level build frees labelRoot's children)
-  const k = reduceMotion ? 0 : Math.sin(performance.now()/300)*.1; A.youMark.visible = true; A.youMark.position.set(P.x, P.y + 2.1 + k, P.z);
+  const k = reduceMotion ? 0 : Math.sin(performance.now()/300)*.1; A.youMark.visible = true; A.youMark.position.set(P.x, P.y + 2.1 + k, P.z); A.youMark.scale.copy(A.youMark.userData.full);
   // and you, from above: a bright ring and dot on the floor where you stand, drawn over everything (a wall or a tree never hides it)
   if (!A.youRing){ const mat = new THREE.MeshBasicMaterial({color:0xffe14a, transparent:true, opacity:.95, side:THREE.DoubleSide, depthTest:false, depthWrite:false});
     A.youRing = new THREE.Group(); const ring = new THREE.Mesh(new THREE.RingGeometry(.34, .5, 20), mat), dot = new THREE.Mesh(new THREE.CircleGeometry(.2, 14), new THREE.MeshBasicMaterial({color:0xe02020, transparent:true, opacity:.95, side:THREE.DoubleSide, depthTest:false, depthWrite:false}));
     ring.rotation.x = dot.rotation.x = -Math.PI/2; dot.position.y = .01; ring.renderOrder = 997; dot.renderOrder = 998; A.youRing.add(ring, dot); A.youRing.userData.youMark = true; world.add(A.youRing); }
   A.youRing.visible = true; A.youRing.position.set(P.x, P.y + .08, P.z); A.youRing.scale.setScalar(reduceMotion ? 1 : 1 + Math.sin(performance.now()/260)*.12);
+  standClear(A.youMark, add => spriteCorners(A.youMark, add));   // (the tag only: the ring marks the square he stands on, so it never leaves his feet, panel or not)
 }
 // is this bit of the glowing trail on screen? (walking: in the middle of the view, nothing in the way; the sky View: inside the picture)
 const _crv = new THREE.Vector3();
@@ -19822,6 +19823,7 @@ function doorPointFrame(){ const rt = A.rt, r = rt && rt.room, D = DOOR_POINT;
   const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect, hh = Math.tan(THREE.MathUtils.degToRad(camera.fov/2)), k = Math.min(hw*.86/Math.max(1e-3, Math.abs(Math.cos(ang))), hh*.7/Math.max(1e-3, Math.abs(Math.sin(ang))));
   const m = doorPointMesh(), loc = new THREE.Vector3(Math.cos(ang)*k, Math.sin(ang)*k, -1).applyMatrix4(camera.matrixWorld);
   m.position.copy(fxRoot.worldToLocal(loc)); m.quaternion.copy(camera.quaternion); m.rotateZ(ang); const sc = hh*.13*(1 + (reduceMotion ? 0 : .12*Math.sin(performance.now()/220))); m.scale.set(sc, sc, sc); m.visible = true; D.setAt = performance.now();
+  standClear(m, add => meshCorners(m, add));   // (the goal card or the talk box at that edge: beside it)
   const side = Math.cos(ang) < 0 ? 'left' : 'right'; if (!D.shown || D.side !== side){ D.shown = true; D.side = side; D.log.push({room:r.id, side, at:A.clock || 0}); if (D.log.length > 20) D.log.shift(); } }
 function bonusLive(){ const rt = A.rt, r = rt && rt.room; return !!(r && r.bonus && A.solved.has(r.id) && !A.bonus.has(r.id) && rt.bonusAt != null && (A.clock || 0) - rt.bonusAt < 10000); }
 function beamTurnFrame(dt, c, p){
@@ -23831,6 +23833,7 @@ function torchCueFrame(now){
     TORCH_CUE = new THREE.Sprite(new THREE.SpriteMaterial({map:tx, depthTest:false, depthWrite:false, transparent:true, fog:false})); TORCH_CUE.scale.set(.42, .42, 1); TORCH_CUE.renderOrder = 12; TORCH_CUE.raycast = () => {}; }
   if (TORCH_CUE.parent !== decorRoot) decorRoot.add(TORCH_CUE);
   const p = cellPos(gh.x, gh.y); TORCH_CUE.position.set(p.x, floorAt(gh.x, gh.y) + 1.45 + (reduceMotion ? 0 : .06*Math.sin(now*.005)), p.z); TORCH_CUE.visible = true; TORCH_CUE.userData.at = [gh.x, gh.y];
+  TORCH_CUE.scale.set(.42, .42, 1); standClear(TORCH_CUE, add => spriteCorners(TORCH_CUE, add));
 }
 function ghostAllHand(gh){ const r = A.on && A.rt && A.rt.room; return !!(r && r.ghostAll && gh.keep && ITEMS[sel] && ITEMS[sel].id === gh.t); }
 function ghostAllOther(gh){ const r = A.on && A.rt && A.rt.room; return !!(r && r.ghostAll && ITEMS[sel] && ITEMS[sel].id !== gh.t); }
@@ -30217,23 +30220,27 @@ function rightWayMark(q){
   g.position.copy(cellPos(q.x, q.y)); g.position.y = floorAt(q.x, q.y) + .6; g.rotation.y = -q.dir*Math.PI/2 + (q.t === 'observer' ? Math.PI : 0);
   fxRoot.add(g); A.rightWay = Object.assign({}, q, {room:A.rt.room.id, g, slide, home:g.position.clone()});
 }
-// (rightway-card: at 648x432 the goal card at the right edge hid half the arrow. depthTest off draws it over walls, never over the HTML
-// panels.) While its place on screen is under a panel, the arrow stands beside it: moved flat to the screen, the shortest way that is clear
-// of every panel and still on screen (no room for all of it, a talk box up on a small screen: a smaller arrow); back over its square once
-// that is clear. Your view is not turned
-const _mkV = new THREE.Vector3(), _mkAt = new THREE.Vector3(), _mkRt = new THREE.Vector3(), _mkUp = new THREE.Vector3();
-function markClear(W){
-  const g = W.g, mesh = W.slide.children[0], pos = mesh.geometry.attributes.position, z0 = W.slide.position.z, r = canvas.getBoundingClientRect(), th = Math.tan(camera.fov*Math.PI/360);
+// THE MARKS DRAWN OVER THE WORLD stand clear of the panels (depthTest off draws them over walls, never over the HTML panels: at 648x432 the
+// goal card hid half of Bay 34's right-way arrow, and the door arrow, the torch's picture and the YOU tag and ring could go under one too).
+// Call it each frame once the mark's own place and size are set (that is its home). While its place on screen is under a panel, it stands
+// beside it: moved flat to the screen, the shortest way that is clear of every panel and still on screen (no room for all of it, a talk box
+// up on a small screen: a smaller mark); back home once that is clear. Your view is not turned.
+// corners(add): calls add() with each corner of the mark in the camera's view space (meshCorners, spriteCorners)
+const _mkV = new THREE.Vector3(), _mkC = new THREE.Vector3(), _mkAt = new THREE.Vector3(), _mkRt = new THREE.Vector3(), _mkUp = new THREE.Vector3(), _mkHome = new THREE.Vector3(), _mkFull = new THREE.Vector3();
+function meshCorners(mesh, add){ const pos = mesh.geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) add(_mkV.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse)); }
+function spriteCorners(s, add){ _mkC.setFromMatrixPosition(s.matrixWorld).applyMatrix4(camera.matrixWorldInverse); const k = s.material.sizeAttenuation ? 1 : -_mkC.z;   // (a sprite faces you; one that keeps its size on screen grows with its distance)
+  for (const u of [0, 1]) for (const v of [0, 1]) add(_mkV.set(_mkC.x + (u - s.center.x)*s.scale.x*k, _mkC.y + (v - s.center.y)*s.scale.y*k, _mkC.z)); }
+function standClear(o, corners){
+  const r = canvas.getBoundingClientRect(), th = Math.tan(camera.fov*Math.PI/360), home = _mkHome.copy(o.position), full = _mkFull.copy(o.scale);
   camera.updateMatrixWorld();
-  // its box on the page, over the whole of its slide (so it doesn't twitch as it slides); null: (part of) it is behind you
-  const box = () => { const b = {left:1e9, right:-1e9, top:1e9, bottom:-1e9};
-    for (const s of [-.15, .15]){ W.slide.position.z = s; g.updateMatrixWorld(true);
-      for (let i = 0; i < pos.count; i++){ _mkV.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse); if (_mkV.z > -.1) return null;
-        _mkV.applyMatrix4(camera.projectionMatrix); const x = r.left + (_mkV.x + 1)/2*r.width, y = r.top + (1 - _mkV.y)/2*r.height;
-        b.left = Math.min(b.left, x); b.right = Math.max(b.right, x); b.top = Math.min(b.top, y); b.bottom = Math.max(b.bottom, y); } }
-    return b; };
+  // its box on the page; null: (part of) it is behind you
+  const box = () => { const b = {left:1e9, right:-1e9, top:1e9, bottom:-1e9}; let behind = false; o.updateMatrixWorld(true);
+    corners(v => { if (v.z > -.1){ behind = true; return; } v.applyMatrix4(camera.projectionMatrix); const x = r.left + (v.x + 1)/2*r.width, y = r.top + (1 - v.y)/2*r.height;
+      b.left = Math.min(b.left, x); b.right = Math.max(b.right, x); b.top = Math.min(b.top, y); b.bottom = Math.max(b.bottom, y); });
+    return behind ? null : b; };
   for (const size of [1, .75, .55]){
-    g.scale.setScalar(size); g.position.copy(W.home); let b = box();
+    o.scale.copy(full).multiplyScalar(size); o.position.copy(home); let b = box();
     if (!b || b.right <= r.left || b.left >= r.right || b.bottom <= r.top || b.top >= r.bottom) break;   // (not on your screen: nothing to keep off)
     const ps = panelRects(MARK_PANELS).concat([...document.querySelectorAll('#spotTags .spotTag:not([hidden])')].map(e => e.getBoundingClientRect())), M = 8,   // ("STAND HERE" is a label over the picture too)
        over = (q, x, y) => ps.some(p => q.left + x < p.right + 2 && q.right + x > p.left - 2 && q.top + y < p.bottom + 2 && q.bottom + y > p.top - 2);
@@ -30243,11 +30250,11 @@ function markClear(W){
       const xs = [0], ys = [0]; for (const p of ps){ xs.push(p.left - M - b.right, p.right + M - b.left); ys.push(p.top - M - b.bottom, p.bottom + M - b.top); }
       let best = null, bd = 1e18; for (const x of xs) for (const y of ys){ const d = x*x + y*y; if (d < bd && fits(x, y)){ best = [x, y]; bd = d; } }
       if (!best) break;
-      const wpp = 2*th*-_mkAt.copy(g.position).applyMatrix4(camera.matrixWorldInverse).z/r.height;   // (world units to a page pixel, at its distance)
-      g.position.addScaledVector(_mkRt.setFromMatrixColumn(camera.matrixWorld, 0), best[0]*wpp).addScaledVector(_mkUp.setFromMatrixColumn(camera.matrixWorld, 1), -best[1]*wpp);
+      const wpp = 2*th*-_mkAt.setFromMatrixPosition(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z/r.height;   // (world units to a page pixel, at its distance)
+      o.position.addScaledVector(_mkRt.setFromMatrixColumn(camera.matrixWorld, 0), best[0]*wpp).addScaledVector(_mkUp.setFromMatrixColumn(camera.matrixWorld, 1), -best[1]*wpp);
       b = box(); }
     if (b && fits(0, 0)) break; }
-  W.slide.position.z = z0;
+  o.updateMatrixWorld(true);
 }
 // (bay 34 polish 5, a1t34-wobbly9 s17-19: "See the blue arrow" and there was none: it rode only on the piece's preview under the pointer, and
 // a resting mouse, a card or a finger has no preview.) While the bar says those words and no preview arrow is up, the arrow stands on the
@@ -30274,8 +30281,10 @@ function handArrowFrame(){
 function deckNameFrame(){ const n = $('#itemName'); if (n && n.classList.contains('rest') && A.on && A.act === 1 && !(A.rt && A.rt.room) && onSummit() && !hbLead()) n.classList.remove('rest'); }
 function rightWayFrame(){ const W = A.rightWay; if (!W) return; const r = A.rt && A.rt.room, c = at(W.x, W.y);
   if (!A.on || !r || r.id !== W.room || A.solved.has(r.id) || (c && (c.t !== W.t || (c.dir || 0) === W.dir))){ rightWayMark(null); return; }
-  W.slide.position.z = reduceMotion ? 0 : (W.t === 'observer' ? 1 : -1)*.3*(((A.clock || 0) % 900)/900 - .5);
-  markClear(W); }
+  const z = reduceMotion ? 0 : (W.t === 'observer' ? 1 : -1)*.3*(((A.clock || 0) % 900)/900 - .5), ar = W.slide.children[0];
+  W.g.position.copy(W.home); W.g.scale.setScalar(1);
+  standClear(W.g, add => { for (const s of [-.15, .15]){ W.slide.position.z = s; W.g.updateMatrixWorld(true); meshCorners(ar, add); } });   // (over the whole of its slide, so it doesn't twitch as it slides)
+  W.slide.position.z = z; }
 // the gaps in a dividing wall: anything solid there stands two blocks tall (no hopping over a hidden door)
 let UNI_TALL = new Set();
 function uniTallFix(){ if (!UNI_TALL.size) return; UNI_TALL.forEach(i => { const c = S.grid[i]; if (c) c.tall = SOLID.has(c.t) && c.t !== 'idoor'; }); for (const c of S.grid) if (c && c.tall && !UNI_TALL.has(c.y*NX + c.x)) c.tall = false; }
