@@ -15676,7 +15676,7 @@ function plogFrame(dt){
   // really stuck (not just messing about): offer a clue, never force one
   if (F.score >= 8 && now - F.offerAt > 120000 && !(L.hintLevel > 0) && !tut){
     F.offerAt = now; L2.offers++; const hb = $('#btnHint'); if (hb) hb.classList.add('glow');
-    monkeySay(hintName(['Ooh, this one\'s a toughie. Press the HINT lightbulb if you want a clue. (I won\'t tell anyone.)', 'Want a clue? The glowing HINT lightbulb has one. Or tap me, from the front!', 'Tricky, eh? Even I needed a clue for this one. Well. I would have. HINT lightbulb!'][L2.offers % 3]), 9000);
+    monkeySay(hintName(['Ooh, this one\'s a toughie. Press the HINT lightbulb if you want a clue. (I won\'t tell anyone.)', `Want a clue? The glowing HINT lightbulb has one. Or come and ${useWord()} me, ${GUIDE}!`, 'Tricky, eh? Even I needed a clue for this one. Well. I would have. HINT lightbulb!'][L2.offers % 3]), 9000);
   }
   plogT += dt; if (plogT > 30000){ plogT = 0; plogSave(); }
 }
