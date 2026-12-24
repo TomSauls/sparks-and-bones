@@ -16742,10 +16742,32 @@ function playerSees(x, y, z, frac, over, noWalls){   // (frac: only the middle p
   for (let k = 1; k < n; k++){ const [cx, cy] = cellAtWorld(ex + dx*k/n, ez + dz*k/n); if (cx === tx && cy === ty) break; if (!noWalls && wallAt(cx, cy) && !(over && ey + dy*k/n > floorAt(cx, cy) + wallAt(cx, cy) + .05)) return false; }   // (noWalls: in the picture only; the caller checks what hides it in 3D, over the forest from a canopy bridge: forest fix round 30)
   return true;
 }
+// (spot behind parts: 'no wall between' is not 'he can see it'. A part, a green shape, a raised step or somebody standing in front hides a
+// square too. Lines from his eye to the middle of the square and four points round it: most of them stopped = hidden, so one thin post across
+// a square he can plainly see is not. Its own square's things and see-through glows never count. Only the parts on the squares the lines cross
+// are tried: it runs every frame)
+const _scRC = new THREE.Raycaster(), _scEye = new THREE.Vector3(), _scDir = new THREE.Vector3(), _scHits = [];
+const SPOT_POINTS = [[0, 0], [.3, 0], [-.3, 0], [0, .3], [0, -.3]];
+const spotSolid = o => o.isMesh && !o.isSprite && !o.userData.lockEdge && o.geometry && o.material && o.material.visible !== false && !(o.material.transparent && o.material.opacity < .45);
+function spotMeets(m){ let hit = false; m.updateWorldMatrix(true, true); m.traverseVisible(o => { if (hit || !spotSolid(o)) return; _scHits.length = 0; (o.isInstancedMesh ? THREE.InstancedMesh : THREE.Mesh).prototype.raycast.call(o, _scRC, _scHits); hit = _scHits.length > 0; }); return hit; }
+function spotCovered(p){ const [tx, ty] = cellAtWorld(p.x, p.z), f = floorAt(tx, ty), y = p.y - f < .5 ? f + .08 : p.y, eye = _scEye.set(P.x, P.y + EYE, P.z), own = o => { const [x, y2] = cellAtWorld(o.position.x, o.position.z); return x === tx && y2 === ty; };
+  const shapes = [ghostRoot, A.apeGuide].flatMap(rt => rt && rt.visible && rt.parent ? rt.children.filter(o => o.visible && !own(o)) : []), folk = npcMeshes();
+  let n = 0;
+  for (let j = 0; j < SPOT_POINTS.length && n < 3 && n + SPOT_POINTS.length - j >= 3; j++){ const [ox, oz] = SPOT_POINTS[j];
+    const d = _scDir.set(p.x + ox - eye.x, y - eye.y, p.z + oz - eye.z), L0 = d.length(), flat = Math.hypot(d.x, d.z), steps = Math.ceil(flat*5); d.normalize();
+    _scRC.set(eye, d); _scRC.near = .3; _scRC.far = L0 - .05;
+    let hit = false, last = -1;
+    for (let k = 0; k <= steps && !hit; k++){ const t = k/Math.max(1, steps), x = eye.x + d.x*L0*t, z = eye.z + d.z*L0*t, [cx, cy] = cellAtWorld(x, z); if (!inb(cx, cy) || (cx === tx && cy === ty)) continue;
+      if (terrainRoot.visible && !wallAt(cx, cy) && eye.y + d.y*L0*t < floorAt(cx, cy) - .05){ hit = true; break; }   // (a raised step)
+      const i = cy*NX + cx; if (i === last) continue; last = i; const c = S.grid[i], g = cellGroups[i]; if (g && c && c.t !== 'dust' && c.t !== 'glass') hit = spotMeets(g); }
+    if (!hit) hit = shapes.some(spotMeets) || folk.some(spotMeets) || (upRoot.children.length > 0 && upRoot.children.some(spotMeets));
+    if (hit) n++;
+  }
+  return n >= 3; }
 // is this spot really his to see? in the middle of the picture AND not under a panel of the HUD. playerSees alone answers 'yes' for a square under
 // the table card or Barold's box, so no Look! arrow came (bay 34 polish 7, a1u34-impatient4 s8-11). For a spot the words or a Hint name
 const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3();
-function spotShown(p, frac){ if (!playerSees(p.x, p.y, p.z, frac)) return false;
+function spotShown(p, frac, through){ if (!playerSees(p.x, p.y, p.z, frac) || (!through && spotCovered(p))) return false;
   camera.updateMatrixWorld(); const q = _spotV.set(p.x, p.y, p.z).project(camera), r = canvas.getBoundingClientRect(), x = r.left + (q.x + 1)/2*r.width, y = r.top + (1 - q.y)/2*r.height;
   return !SPOT_PANELS.some(id => { const e = document.getElementById(id); if (!e || e.hidden || (id === 'toast' && !e.classList.contains('show')) || !e.getClientRects().length) return false;
     const b = e.getBoundingClientRect(); return x > b.left && x < b.right && y > b.top && y < b.bottom && getComputedStyle(e).visibility !== 'hidden'; }); }
@@ -22729,7 +22751,7 @@ function seqStopFrame(r){ if (!SEQ_STOP.mk) return; if (!A.rt || A.rt.room !== r
 function seqStopLookFrame(){ if (!SEQ_STOP.mk) return; const r = A.rt && A.rt.room; if (!r || r.check !== 'seq' || A.solved.has(r.id)) return;
   const c = seqStopLook(), b = BEAT.cur; if (!c || !A.on || CINE.on || (b && (b.dlg || (b.target === SEQ_STOP.v && !b.seen)))) return;   // (Barold's line looking at something waits; the room's goal nudge gives way)
   if ((A.clock || 0) - (SEQ_STOP.lookAt ?? -1e9) < 500) return; SEQ_STOP.lookAt = A.clock || 0; seqStopBeat(); }
-function seqStopLook(){ const c = SEQ_STOP.cell; if (!SEQ_STOP.mk || !c || !inFP()) return null; const v = cellPos(...c); v.y = floorAt(...c) + .3; return spotShown(v, .7) ? null : c; }
+function seqStopLook(){ const c = SEQ_STOP.cell; if (!SEQ_STOP.mk || !c || !inFP()) return null; const v = cellPos(...c); v.y = floorAt(...c) + .3; return spotShown(v, .7, !!SEQ_STOP.mk.userData.pointer) ? null : c; }   // (a pointer drawn through what stands in front: a part can't hide that one)
 function seqStopBeat(){ const c = SEQ_STOP.cell; if (!c) return null; const v = cellPos(...c); v.y = floorAt(...c) + .3; SEQ_STOP.v = v; beatEnd(); return beatStart('hint:sq', v, {maxOffers:2, still:true}); }
 // a tap on Look! while the mark is off your screen turns you to it, every time (impatient4 s42-43: "tapping Look! did nothing")
 function seqStopLookTap(){ if (!seqStopLook() || CINE.on) return false; const b = seqStopBeat(); b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; SEQ_STOP.taps = (SEQ_STOP.taps || 0) + 1; return true; }
@@ -32500,7 +32522,7 @@ window.__game = {
         early:EARLY_GHOST.log.slice(), ghosts:() => (L && L.ghosts || []).filter(g => g.mesh && g.mesh.visible).map(g => [g.t, g.x, g.y, !!g.early, g.dir || 0]),
         rightWay:() => A.rightWay ? {x:A.rightWay.x, y:A.rightWay.y, dir:A.rightWay.dir, shown:!!A.rightWay.g.parent, yaw:A.rightWay.g.rotation.y} : null, repTaps:() => A.repTapShown || 0, handArrows:() => handArrowWant(), repMarks:() => [...SEQ_REPMK.values()].map(m => m.userData.cell), looseMarks:() => [...SEQ_LOOSE.values()].map(m => m.userData.cell), previewArrow:() => { let v = false; previewRoot.traverse(o => { if (o.userData.faceArrow) v = true; }); return v; }, blueArrows:() => HAND_ARROWS.children.length,
         stuck:() => A.rt ? A.rt.stuckT || 0 : -1, fixTip:() => A.fixTip ? {x:A.fixTip.x, y:A.fixTip.y, dir:A.fixTip.dir, turns:A.fixTip.turns || 0, say:A.fixTip.say} : null,
-        placeReal:(t, x, y) => place(t, x, y), glowIn:() => A.rt ? {n:A.rt.glowInN || 0, used:Object.keys(A.rt.glowInUsed || {}), past:A.rt.bayPastN || 0} : null,
+        placeReal:(t, x, y) => place(t, x, y), shapeAt:(t, x, y) => { const m = buildMesh({t, x, y, lit:false, delay:1, dir:0, attach:-1, pw:15}, 'hint'); m.position.copy(cellPos(x, y)); if (!A.apeGuide){ A.apeGuide = new THREE.Group(); decorRoot.add(A.apeGuide); } A.apeGuide.add(m); }, glowIn:() => A.rt ? {n:A.rt.glowInN || 0, used:Object.keys(A.rt.glowInUsed || {}), past:A.rt.bayPastN || 0} : null,
         flashes:() => FLASH.list.map(m => m.userData.cell ? m.userData.cell.slice() : null).filter(Boolean), feedsOut:(x, y) => feedsOut(A.rt.room, x, y),
         bigBtn:(x, y) => { const c = at(x, y), g0 = cellGroups[y*NX + x]; let w = 0, halo = 0; if (g0) g0.traverse(o => { if (o.isMesh && o.geometry && o.geometry.parameters) w = Math.max(w, o.geometry.parameters.width || 0); if (o.isSprite) halo++; }); return {big:bayBigButton(c), w:+w.toFixed(2), halo}; }, bayFinds:() => A.bayFinds || 0}; },   // (release fix 2)
     a1fix2(){ return {btnFloor:(x, y, ox, oz, nrm, item) => { const c = at(x, y), p = cellPos(x, y), s0 = sel; if (item === 'pick'){ const k = ITEMS.findIndex(q => q.id === 'pick'); if (k >= 0) sel = k; } const r = !!c && btnFloorClick(c, {point:new THREE.Vector3(p.x + ox, floorAt(x, y) + .001, p.z + oz), normal:nrm ? new THREE.Vector3(0, 1, 0) : null}, item || ITEMS[sel].id); sel = s0; return r; }, corners:((A.wf && A.wf.crumbs) || []).filter(m => m.userData.corner && m.parent).map(m => cellAtWorld(m.position.x, m.position.z)), crumbN:((A.wf && A.wf.crumbs) || []).filter(m => m.parent).length, flashes:FLASH.list.map(m => ({cell:m.userData.cell, beam:!!m.userData.beam})), pastPoint:PAST_POINT.log.slice(), pastPointOn:!!(PAST_POINT.mesh && PAST_POINT.mesh.visible), pastPointCell:PAST_POINT.cell, eachPoint:EACH_POINT.log.slice(), eachOn:EACH_POINT.meshes.filter(m => m.visible).map(m => cellAtWorld(m.position.x, m.position.z)), glowSolN:A.rt ? A.rt.glowSolN || 0 : 0, openDotsN:A.openDotsN || 0, pickedRed:(A.pickedRed || []).slice(), whyIntoSaid:!!A.whyIntoSaid, takes:ghostRoot.children.filter(m => m.userData.take).map(m => m.userData.cell), pastWhich:PAST_WHICH_SAY, whyInto:WHY_INTO_SAY, openGoal:OPEN_DOTS_GOAL}; },   // (a1 fix 2: test-a1-fix.js)
