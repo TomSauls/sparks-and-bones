@@ -16742,6 +16742,13 @@ function playerSees(x, y, z, frac, over, noWalls){   // (frac: only the middle p
   for (let k = 1; k < n; k++){ const [cx, cy] = cellAtWorld(ex + dx*k/n, ez + dz*k/n); if (cx === tx && cy === ty) break; if (!noWalls && wallAt(cx, cy) && !(over && ey + dy*k/n > floorAt(cx, cy) + wallAt(cx, cy) + .05)) return false; }   // (noWalls: in the picture only; the caller checks what hides it in 3D, over the forest from a canopy bridge: forest fix round 30)
   return true;
 }
+// is this spot really his to see? in the middle of the picture AND not under a panel of the HUD. playerSees alone answers 'yes' for a square under
+// the table card or Barold's box, so no Look! arrow came (bay 34 polish 7, a1u34-impatient4 s8-11). For a spot the words or a Hint name
+const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3();
+function spotShown(p, frac){ if (!playerSees(p.x, p.y, p.z, frac)) return false;
+  camera.updateMatrixWorld(); const q = _spotV.set(p.x, p.y, p.z).project(camera), r = canvas.getBoundingClientRect(), x = r.left + (q.x + 1)/2*r.width, y = r.top + (1 - q.y)/2*r.height;
+  return !SPOT_PANELS.some(id => { const e = document.getElementById(id); if (!e || e.hidden || (id === 'toast' && !e.classList.contains('show')) || !e.getClientRects().length) return false;
+    const b = e.getBoundingClientRect(); return x > b.left && x < b.right && y > b.top && y < b.bottom && getComputedStyle(e).visibility !== 'hidden'; }); }
 const seenAt = (x, z) => { const y = floorAtWorld(x, z); return [.25, .7, 1.15].some(h => playerSees(x, y + h, z)); };
 // a free spot to land in front of you: just ahead on the trail if you're on it, otherwise wherever you're looking
 function landSpot(TP){
@@ -19198,7 +19205,7 @@ function benchSocket(J){
 }
 // a hint's glowing square calls you where it is (a chime, a burst of light over it): your view is never turned (Tom's rule)
 /* (r9f: Hint 2's glowing square, and "Now YOU finish the wire", were out of view: the Look! arrow points at the square when it is off the screen. The view is not turned, and never during the split beat) */
-function hintLook(c, point){ if (!c || !A.on || !inFP() || SPLIT.on || SPLIT.pending) return; const v = point ? point.clone() : cellPos(...c); if (!point){ v.y = floorAt(...c) + .3; if (playerSees(v.x, v.y, v.z, .7)) return; } beatEnd('hint:sq'); beatStart('hint:sq', v, {maxOffers:2, still:true}); }
+function hintLook(c, point){ if (!c || !A.on || !inFP() || SPLIT.on || SPLIT.pending) return; const v = point ? point.clone() : cellPos(...c); if (!point){ v.y = floorAt(...c) + .3; if (spotShown(v, .7)) return; } beatEnd('hint:sq'); beatStart('hint:sq', v, {maxOffers:2, still:true}); }
 function benchCall(c){ if (!c) return; sfx.chime(); burst(cellPos(...c).setY(floorAt(...c) + .5), 0xffe14a, reduceMotion ? 4 : 14); }
 const BENCH_RECAP = 'The red block is a power SOURCE. It powers what it touches, and dust carries it further. No gaps! Next time: a lever. It goes CLICK.';   // (script 15a, S1; the recap line covers what rooms 1-2 built too, Novice run SAM 22 Oct: a working line for the script session)
 const BENCH_GOAL = 'Light Barold\'s reading lamp. Power must go from his red block INTO the lamp\'s socket. No gaps!';   // (PASTED, opening fix round 18: script-pass 17, 00be0c2) (his lamp has a socket on the side the power must reach)
@@ -20855,7 +20862,7 @@ function beatsFrame(dt){
   const p = beatPos(b.target); b.t += dt;
   if (!p || b.seen){ beatArrow(null); return; }
   if (!A.on || !inFP() || CINE.on || S.dead){ if (!inFP() || CINE.on) b.seenMs += dt; }   // the overhead view or a cutscene shows it to you
-  else if (playerSees(p.x, p.y, p.z, .8)) b.seenMs += dt;
+  else if (b.id === 'hint:sq' ? spotShown(p, .8) : playerSees(p.x, p.y, p.z, .8)) b.seenMs += dt;
   else if (lookingAt(p, .32)) b.viewMs += dt;   // right in front of you but behind something (a wall, a tree): it still counts, after a bit longer
   if (b.seenMs >= 350 || b.viewMs >= 900){ beatSeenNow(b); if (inFP()) lookStick(b.target.isObject3D || b.target.isVector3 ? b.target : p, 1200); return; }
   // not seen yet: turn your view to it (gently, once per offer); you turned away yourself? it's offered again in a little while
@@ -22699,20 +22706,30 @@ function seqSlowFind(r, ts){ const gap = Math.max(1, r.gap || 1), i = ts.findInd
   const mine = own(path, before), reps = mine.filter(isRep), spare = reps.find(c => (at(...c).delay || 1) < 4), back = own(before, path).find(isRep);
   const cell = spare || (reps.length ? back || reps[0] : mine[0] || path[0]);
   return {kind:'slow', path, upTo:path.length, cell, valve:i}; }
+// (bay 34 polish 7: the square Barold names stood right behind the button, hidden, on the screen or not: a1u34-impatient4 s8. A frame on it and a
+// pointer over it, both drawn THROUGH whatever stands in front, pulsing with the mark. Your view never turns for it)
+function namedSpot(mk, color){ const mat = () => new THREE.MeshBasicMaterial({color, transparent:true, opacity:1, depthTest:false, depthWrite:false, fog:false}), g = new THREE.Group();
+  const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, mat()); m.position.set(x, y, z); m.renderOrder = 999; m.raycast = () => {}; g.add(m); return m; };
+  const top = floorAt(...mk.userData.cell) - mk.position.y;   // (heights from the floor, whatever the mark's own middle is)
+  for (const k of [-.52, .52]){ add(cbox(1.12, .05, .08), 0, top + .1, k); add(cbox(.08, .05, 1.12), k, top + .1, 0); }
+  const tip = new THREE.Group(); tip.position.y = top + .8; g.add(tip);   // (a blocky down arrow of boxes; low: he looks DOWN at the button, a high one was out of the picture)
+  for (const [w, h, y] of [[.12, .22, .15], [.42, .1, -.01], [.28, .1, -.11], [.14, .1, -.21]]) tip.add(add(cbox(w, h, w), 0, y, 0));
+  mk.add(g); mk.userData.pointer = tip; mk.userData.pointerY = top + .8; return mk; }
+function namedSpotPulse(m){ const t = m && m.userData.pointer; if (t) t.position.y = m.userData.pointerY + (reduceMotion ? 0 : .12*Math.sin(performance.now()*.006)); }
 function seqStopClear(){ if (SEQ_STOP.mk){ decorRoot.remove(SEQ_STOP.mk); SEQ_STOP.mk = null; } SEQ_STOP.cell = null; SEQ_STOP.sig = null; }
 function seqStopShow(r, rt, st){ seqStopClear(); if (!st) return;
   const run = st.path.slice(0, st.upTo); [r.inputs[0], ...run].forEach((c, k) => setTimeout(() => { if (A.on && A.rt && A.rt.room === r) burst(cellPos(...c).setY(floorAt(...c) + .2), 0xff3a2a, reduceMotion ? 3 : 8); }, k*140));
-  const mk = st.kind !== 'bend' ? targetMarkMesh(st.cell, true) : takeMark(st.cell); decorRoot.add(mk); SEQ_STOP.mk = mk; SEQ_STOP.cell = st.cell.slice(); SEQ_STOP.kind = st.kind; SEQ_STOP.sig = buildSig(r);
+  const mk = st.kind === 'gap' ? namedSpot(targetMarkMesh(st.cell, true), 0xffe14a) : st.kind === 'bend' ? namedSpot(takeMark(st.cell), 0xff3a2a) : targetMarkMesh(st.cell, true); decorRoot.add(mk); SEQ_STOP.mk = mk; SEQ_STOP.cell = st.cell.slice(); SEQ_STOP.kind = st.kind; SEQ_STOP.sig = buildSig(r);
   setTimeout(() => { if (A.on && A.rt && A.rt.room === r) burst(cellPos(...st.cell).setY(floorAt(...st.cell) + .3), 0xffe14a, reduceMotion ? 4 : 14); }, (run.length + 1)*140);
   hintLook(st.cell); SEQ_STOP.log.push({room:r.id, kind:st.kind, cell:st.cell.slice(), valve:st.valve + 1, upTo:st.upTo, at:A.clock || 0}); if (SEQ_STOP.log.length > 10) SEQ_STOP.log.shift(); }
-function seqStopFrame(r){ if (!SEQ_STOP.mk) return; if (!A.rt || A.rt.room !== r || A.solved.has(r.id) || buildSig(r) !== SEQ_STOP.sig){ seqStopClear(); return; } targetMarkPulse(SEQ_STOP.mk); }
+function seqStopFrame(r){ if (!SEQ_STOP.mk) return; if (!A.rt || A.rt.room !== r || A.solved.has(r.id) || buildSig(r) !== SEQ_STOP.sig){ seqStopClear(); return; } targetMarkPulse(SEQ_STOP.mk); namedSpotPulse(SEQ_STOP.mk); }
 // (bay 34 round 3, a1n34-impatient4 s22-45: "the Look! arrow went away when I tapped Barold's box", and the YELLOW square was low behind
 // him for 23 actions. While the mark is up and off your screen, the Look! arrow points at it: it comes back after Barold's box, after its
 // offers run out, after you turn away from it again: every frame, beside beatsFrame)
 function seqStopLookFrame(){ if (!SEQ_STOP.mk) return; const r = A.rt && A.rt.room; if (!r || r.check !== 'seq' || A.solved.has(r.id)) return;
   const c = seqStopLook(), b = BEAT.cur; if (!c || !A.on || CINE.on || (b && (b.dlg || (b.target === SEQ_STOP.v && !b.seen)))) return;   // (Barold's line looking at something waits; the room's goal nudge gives way)
   if ((A.clock || 0) - (SEQ_STOP.lookAt ?? -1e9) < 500) return; SEQ_STOP.lookAt = A.clock || 0; seqStopBeat(); }
-function seqStopLook(){ const c = SEQ_STOP.cell; if (!SEQ_STOP.mk || !c || !inFP()) return null; const v = cellPos(...c); v.y = floorAt(...c) + .3; return playerSees(v.x, v.y, v.z, .7) ? null : c; }
+function seqStopLook(){ const c = SEQ_STOP.cell; if (!SEQ_STOP.mk || !c || !inFP()) return null; const v = cellPos(...c); v.y = floorAt(...c) + .3; return spotShown(v, .7) ? null : c; }
 function seqStopBeat(){ const c = SEQ_STOP.cell; if (!c) return null; const v = cellPos(...c); v.y = floorAt(...c) + .3; SEQ_STOP.v = v; beatEnd(); return beatStart('hint:sq', v, {maxOffers:2, still:true}); }
 // a tap on Look! while the mark is off your screen turns you to it, every time (impatient4 s42-43: "tapping Look! did nothing")
 function seqStopLookTap(){ if (!seqStopLook() || CINE.on) return false; const b = seqStopBeat(); b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; SEQ_STOP.taps = (SEQ_STOP.taps || 0) + 1; return true; }
@@ -32468,7 +32485,7 @@ window.__game = {
           return {text:p.text, x:p.x, y:p.y, face:p.face, h:+(m.position.y - floorAt(p.x, p.y)).toFixed(2), px:Math.round(Math.abs(b.y - a.y)), on:a.in && b.in, sees:playerSees(m.position.x, m.position.y, m.position.z, 1)}; }),
         btnPlate:(() => { const p = S2.parts.fuelBtnPlate; if (!p) return null; const m = p.m, h = m.geometry.parameters.height, a = scr(m.localToWorld(new THREE.Vector3(0, h/2, 0))), b = scr(m.localToWorld(new THREE.Vector3(0, -h/2, 0)));
           return {text:p.text, x:p.x, y:p.y, px:Math.round(Math.abs(b.y - a.y)), on:a.in && b.in, sees:playerSees(m.position.x, m.position.y, m.position.z, 1)}; })(),
-        stop:SEQ_STOP.log.map(q => Object.assign({}, q)), stopMark:SEQ_STOP.mk ? {cell:SEQ_STOP.cell.slice(), kind:SEQ_STOP.kind, shown:!!SEQ_STOP.mk.parent} : null,
+        stop:SEQ_STOP.log.map(q => Object.assign({}, q)), stopMark:SEQ_STOP.mk ? {cell:SEQ_STOP.cell.slice(), kind:SEQ_STOP.kind, shown:!!SEQ_STOP.mk.parent, pointer:!!SEQ_STOP.mk.userData.pointer} : null,
         repMarks:[...SEQ_REPMK.values()].map(m => m.userData.cell.slice()),
         rt:(() => { const rt = A.rt && A.rt.room === r ? A.rt : null; return rt ? {watch:!!rt.watch, seqText:rt.seqText || '', seqTs:rt.seqTs || null, t0:rt.t0 ?? null} : null; })(), card:($('#card') || {}).innerHTML || '',
         groove:(S2.parts.fuelGroove || []).map(q => q.slice()), button:(() => { const [x, y] = r.inputs[0], c = cellPos(x, y); c.y = floorAt(x, y) + .3; const g0 = cellGroups[y*NX + x], bb = new THREE.Box3(); if (g0) g0.traverse(o => { if (o.isMesh) bb.expandByObject(o); }); const top = g0 && !bb.isEmpty() ? bb.max.y - floorAt(x, y) : 0;
