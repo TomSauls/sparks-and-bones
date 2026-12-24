@@ -16766,11 +16766,13 @@ function spotCovered(p){ const [tx, ty] = cellAtWorld(p.x, p.z), f = floorAt(tx,
   return n >= 3; }
 // is this spot really his to see? in the middle of the picture AND not under a panel of the HUD. playerSees alone answers 'yes' for a square under
 // the table card or Barold's box, so no Look! arrow came (bay 34 polish 7, a1u34-impatient4 s8-11). For a spot the words or a Hint name
-const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3();
+const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3(), MARK_PANELS = SPOT_PANELS.concat('topBtns', 'crystals', 'beatArrow', 'offLine');   // (MARK_PANELS, and the spot tags: what a drawn mark keeps off)
 function spotShown(p, frac, through){ if (!playerSees(p.x, p.y, p.z, frac) || (!through && spotCovered(p))) return false;
   camera.updateMatrixWorld(); const q = _spotV.set(p.x, p.y, p.z).project(camera), r = canvas.getBoundingClientRect(), x = r.left + (q.x + 1)/2*r.width, y = r.top + (1 - q.y)/2*r.height;
-  return !SPOT_PANELS.some(id => { const e = document.getElementById(id); if (!e || e.hidden || (id === 'toast' && !e.classList.contains('show')) || !e.getClientRects().length) return false;
-    const b = e.getBoundingClientRect(); return x > b.left && x < b.right && y > b.top && y < b.bottom && getComputedStyle(e).visibility !== 'hidden'; }); }
+  return !panelRects(SPOT_PANELS).some(b => x > b.left && x < b.right && y > b.top && y < b.bottom); }
+// where those panels that are up stand on the page (HTML, over the whole picture: nothing in the world can be drawn above one)
+function panelRects(ids){ return ids.map(id => { const e = document.getElementById(id); if (!e || e.hidden || (id === 'toast' && !e.classList.contains('show')) || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null;
+  return e.getBoundingClientRect(); }).filter(Boolean); }
 const seenAt = (x, z) => { const y = floorAtWorld(x, z); return [.25, .7, 1.15].some(h => playerSees(x, y + h, z)); };
 // a free spot to land in front of you: just ahead on the trail if you're on it, otherwise wherever you're looking
 function landSpot(TP){
@@ -30213,7 +30215,39 @@ function rightWayMark(q){
   const g = new THREE.Group(), slide = new THREE.Group(); g.add(slide);
   RIGHT_WAY_MATS.forEach((mat, k) => { const ar = arrowMesh(k*.001); ar.material = mat; ar.scale.setScalar(k ? 1.1 : 1.35); ar.renderOrder = 20 + k; slide.add(ar); });
   g.position.copy(cellPos(q.x, q.y)); g.position.y = floorAt(q.x, q.y) + .6; g.rotation.y = -q.dir*Math.PI/2 + (q.t === 'observer' ? Math.PI : 0);
-  fxRoot.add(g); A.rightWay = Object.assign({}, q, {room:A.rt.room.id, g, slide});
+  fxRoot.add(g); A.rightWay = Object.assign({}, q, {room:A.rt.room.id, g, slide, home:g.position.clone()});
+}
+// (rightway-card: at 648x432 the goal card at the right edge hid half the arrow. depthTest off draws it over walls, never over the HTML
+// panels.) While its place on screen is under a panel, the arrow stands beside it: moved flat to the screen, the shortest way that is clear
+// of every panel and still on screen (no room for all of it, a talk box up on a small screen: a smaller arrow); back over its square once
+// that is clear. Your view is not turned
+const _mkV = new THREE.Vector3(), _mkAt = new THREE.Vector3(), _mkRt = new THREE.Vector3(), _mkUp = new THREE.Vector3();
+function markClear(W){
+  const g = W.g, mesh = W.slide.children[0], pos = mesh.geometry.attributes.position, z0 = W.slide.position.z, r = canvas.getBoundingClientRect(), th = Math.tan(camera.fov*Math.PI/360);
+  camera.updateMatrixWorld();
+  // its box on the page, over the whole of its slide (so it doesn't twitch as it slides); null: (part of) it is behind you
+  const box = () => { const b = {left:1e9, right:-1e9, top:1e9, bottom:-1e9};
+    for (const s of [-.15, .15]){ W.slide.position.z = s; g.updateMatrixWorld(true);
+      for (let i = 0; i < pos.count; i++){ _mkV.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse); if (_mkV.z > -.1) return null;
+        _mkV.applyMatrix4(camera.projectionMatrix); const x = r.left + (_mkV.x + 1)/2*r.width, y = r.top + (1 - _mkV.y)/2*r.height;
+        b.left = Math.min(b.left, x); b.right = Math.max(b.right, x); b.top = Math.min(b.top, y); b.bottom = Math.max(b.bottom, y); } }
+    return b; };
+  for (const size of [1, .75, .55]){
+    g.scale.setScalar(size); g.position.copy(W.home); let b = box();
+    if (!b || b.right <= r.left || b.left >= r.right || b.bottom <= r.top || b.top >= r.bottom) break;   // (not on your screen: nothing to keep off)
+    const ps = panelRects(MARK_PANELS).concat([...document.querySelectorAll('#spotTags .spotTag:not([hidden])')].map(e => e.getBoundingClientRect())), M = 8,   // ("STAND HERE" is a label over the picture too)
+       over = (q, x, y) => ps.some(p => q.left + x < p.right + 2 && q.right + x > p.left - 2 && q.top + y < p.bottom + 2 && q.bottom + y > p.top - 2);
+    if (!over(b, 0, 0)) break;
+    const fits = (x, y) => b.left + x >= r.left && b.right + x <= r.right && b.top + y >= r.top && b.bottom + y <= r.bottom && !over(b, x, y);
+    for (let k = 0; k < 4 && b && !fits(0, 0); k++){
+      const xs = [0], ys = [0]; for (const p of ps){ xs.push(p.left - M - b.right, p.right + M - b.left); ys.push(p.top - M - b.bottom, p.bottom + M - b.top); }
+      let best = null, bd = 1e18; for (const x of xs) for (const y of ys){ const d = x*x + y*y; if (d < bd && fits(x, y)){ best = [x, y]; bd = d; } }
+      if (!best) break;
+      const wpp = 2*th*-_mkAt.copy(g.position).applyMatrix4(camera.matrixWorldInverse).z/r.height;   // (world units to a page pixel, at its distance)
+      g.position.addScaledVector(_mkRt.setFromMatrixColumn(camera.matrixWorld, 0), best[0]*wpp).addScaledVector(_mkUp.setFromMatrixColumn(camera.matrixWorld, 1), -best[1]*wpp);
+      b = box(); }
+    if (b && fits(0, 0)) break; }
+  W.slide.position.z = z0;
 }
 // (bay 34 polish 5, a1t34-wobbly9 s17-19: "See the blue arrow" and there was none: it rode only on the piece's preview under the pointer, and
 // a resting mouse, a card or a finger has no preview.) While the bar says those words and no preview arrow is up, the arrow stands on the
@@ -30240,7 +30274,8 @@ function handArrowFrame(){
 function deckNameFrame(){ const n = $('#itemName'); if (n && n.classList.contains('rest') && A.on && A.act === 1 && !(A.rt && A.rt.room) && onSummit() && !hbLead()) n.classList.remove('rest'); }
 function rightWayFrame(){ const W = A.rightWay; if (!W) return; const r = A.rt && A.rt.room, c = at(W.x, W.y);
   if (!A.on || !r || r.id !== W.room || A.solved.has(r.id) || (c && (c.t !== W.t || (c.dir || 0) === W.dir))){ rightWayMark(null); return; }
-  W.slide.position.z = reduceMotion ? 0 : (W.t === 'observer' ? 1 : -1)*.3*(((A.clock || 0) % 900)/900 - .5); }
+  W.slide.position.z = reduceMotion ? 0 : (W.t === 'observer' ? 1 : -1)*.3*(((A.clock || 0) % 900)/900 - .5);
+  markClear(W); }
 // the gaps in a dividing wall: anything solid there stands two blocks tall (no hopping over a hidden door)
 let UNI_TALL = new Set();
 function uniTallFix(){ if (!UNI_TALL.size) return; UNI_TALL.forEach(i => { const c = S.grid[i]; if (c) c.tall = SOLID.has(c.t) && c.t !== 'idoor'; }); for (const c of S.grid) if (c && c.tall && !UNI_TALL.has(c.y*NX + c.x)) c.tall = false; }
@@ -32520,7 +32555,7 @@ window.__game = {
         glassMat:{emissive:M.lampGlass.emissive.getHex(), map:!!M.lampGlass.map},
         doorLocks:() => { let red = 0, key = 0; S.grid.forEach(c => { if (!c || c.t !== 'door') return; const g0 = cellGroups[c.y*NX + c.x]; if (g0) g0.traverse(o => { if (o.isMesh && o.material === M.hotOff) red++; if (o.isMesh && o.material === M.tgFace) key++; }); }); return {red, key}; },
         early:EARLY_GHOST.log.slice(), ghosts:() => (L && L.ghosts || []).filter(g => g.mesh && g.mesh.visible).map(g => [g.t, g.x, g.y, !!g.early, g.dir || 0]),
-        rightWay:() => A.rightWay ? {x:A.rightWay.x, y:A.rightWay.y, dir:A.rightWay.dir, shown:!!A.rightWay.g.parent, yaw:A.rightWay.g.rotation.y} : null, repTaps:() => A.repTapShown || 0, handArrows:() => handArrowWant(), repMarks:() => [...SEQ_REPMK.values()].map(m => m.userData.cell), looseMarks:() => [...SEQ_LOOSE.values()].map(m => m.userData.cell), previewArrow:() => { let v = false; previewRoot.traverse(o => { if (o.userData.faceArrow) v = true; }); return v; }, blueArrows:() => HAND_ARROWS.children.length,
+        rightWay:() => A.rightWay ? {x:A.rightWay.x, y:A.rightWay.y, dir:A.rightWay.dir, shown:!!A.rightWay.g.parent, yaw:A.rightWay.g.rotation.y, at:A.rightWay.g.position.toArray(), size:A.rightWay.g.scale.x} : null, repTaps:() => A.repTapShown || 0, handArrows:() => handArrowWant(), repMarks:() => [...SEQ_REPMK.values()].map(m => m.userData.cell), looseMarks:() => [...SEQ_LOOSE.values()].map(m => m.userData.cell), previewArrow:() => { let v = false; previewRoot.traverse(o => { if (o.userData.faceArrow) v = true; }); return v; }, blueArrows:() => HAND_ARROWS.children.length,
         stuck:() => A.rt ? A.rt.stuckT || 0 : -1, fixTip:() => A.fixTip ? {x:A.fixTip.x, y:A.fixTip.y, dir:A.fixTip.dir, turns:A.fixTip.turns || 0, say:A.fixTip.say} : null,
         placeReal:(t, x, y) => place(t, x, y), shapeAt:(t, x, y) => { const m = buildMesh({t, x, y, lit:false, delay:1, dir:0, attach:-1, pw:15}, 'hint'); m.position.copy(cellPos(x, y)); if (!A.apeGuide){ A.apeGuide = new THREE.Group(); decorRoot.add(A.apeGuide); } A.apeGuide.add(m); }, glowIn:() => A.rt ? {n:A.rt.glowInN || 0, used:Object.keys(A.rt.glowInUsed || {}), past:A.rt.bayPastN || 0} : null,
         flashes:() => FLASH.list.map(m => m.userData.cell ? m.userData.cell.slice() : null).filter(Boolean), feedsOut:(x, y) => feedsOut(A.rt.room, x, y),
