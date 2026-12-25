@@ -30252,7 +30252,8 @@ function meshCorners(mesh, add){ const pos = mesh.geometry.attributes.position;
   for (let i = 0; i < pos.count; i++) add(_mkV.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse)); }
 function spriteCorners(s, add){ _mkC.setFromMatrixPosition(s.matrixWorld).applyMatrix4(camera.matrixWorldInverse); const k = s.material.sizeAttenuation ? 1 : -_mkC.z, w = s.getWorldScale(_mkS);   // (a sprite faces you; one that keeps its size on screen grows with its distance)
   for (const u of [0, 1]) for (const v of [0, 1]) add(_mkV.set(_mkC.x + (u - s.center.x)*w.x*k, _mkC.y + (v - s.center.y)*w.y*k, _mkC.z)); }
-// -> false: still under a panel (no room beside it). opts.ps: the panels' boxes, already read; opts.ok(x, y): may it stand that far (page pixels) from home
+// -> false: still under a panel (no room beside it; it is left where they cover it least). opts.ps: the panels' boxes, already read; opts.ok(x, y):
+// may it stand that far (page pixels) from home
 function standClear(o, corners, opts = {}){
   const r = canvas.getBoundingClientRect(), th = Math.tan(camera.fov*Math.PI/360), home = _mkHome.copy(o.position), full = _mkFull.copy(o.scale);
   camera.updateMatrixWorld();
@@ -30277,9 +30278,46 @@ function standClear(o, corners, opts = {}){
       _mkAt.setFromMatrixPosition(o.matrixWorld).addScaledVector(_mkRt.setFromMatrixColumn(camera.matrixWorld, 0), best[0]*wpp).addScaledVector(_mkUp.setFromMatrixColumn(camera.matrixWorld, 1), -best[1]*wpp);
       o.position.copy(o.parent ? o.parent.worldToLocal(_mkAt) : _mkAt);   // (a bubble hangs from somebody turned and walking)
       b = box(); }
-    clear = !!(b && fits(0, 0)); if (clear) break; }
+    clear = !!(b && fits(0, 0)); if (clear) break;
+    if (size === .55) clear = markTry(o, box, ps, r, th, home, opts); }
   o.updateMatrixWorld(true);
   return clear;
+}
+// (rightway-steady: at 648x432 the arrow stayed under the goal card and the hotbar with room free.) The shift above is worked out from the box
+// where the mark STANDS NOW; a flat mark seen from another place on screen has another shape (the arrow grew from 73 to 115 pixels tall going
+// down), so the spot it was sent to did not fit after all. So, with that failed at the smallest size: go to each place beside a panel's or the
+// screen's edge for real, measure it there, and pull that edge back into line. No place clear: the one the panels cover least.
+// (All at once that was 9 ms, again every frame the view moved: too much for the TV.) So MARK_WORK measurements a frame between all the marks
+// (tagsFrame empties it), the search going on where it left off; the best place so far is kept as pixels on the screen, where the panels are,
+// so it costs a few measurements to follow it while the view moves. Searched afresh when the panels change, or the place stops being clear,
+// or (nothing clear) the mark has moved 24 px since
+const MARK_WORK = 100; let markWorked = 0;
+function markTry(o, box, ps, r, th, home, opts){
+  o.position.copy(home); const h = box(); if (!h) return false;
+  const measure = () => { markWorked++; return box(); },
+    cover = b => ps.reduce((n, p) => n + Math.max(0, Math.min(b.right, p.right + 2) - Math.max(b.left, p.left - 2))*Math.max(0, Math.min(b.bottom, p.bottom + 2) - Math.max(b.top, p.top - 2)), 0)/((b.right - b.left)*(b.bottom - b.top) || 1);   // (the share of it that is covered)
+  // go to a place [x, y], each null (as at home) or [0: the box's low edge, 1: its high edge, the pixel it goes to] -> the share covered; 2: can't stand there
+  const go = ([x, y]) => { o.position.copy(home); let b = measure();
+    for (let k = 0; k < 5 && b; k++){ const dx = x ? x[1] - (x[0] ? b.right : b.left) : h.left - b.left, dy = y ? y[1] - (y[0] ? b.bottom : b.top) : h.top - b.top; if (Math.abs(dx) < .5 && Math.abs(dy) < .5) break;
+      const wpp = 2*th*-_mkAt.setFromMatrixPosition(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z/r.height;
+      _mkAt.setFromMatrixPosition(o.matrixWorld).addScaledVector(_mkRt.setFromMatrixColumn(camera.matrixWorld, 0), dx*wpp).addScaledVector(_mkUp.setFromMatrixColumn(camera.matrixWorld, 1), -dy*wpp);
+      o.position.copy(o.parent ? o.parent.worldToLocal(_mkAt) : _mkAt); b = measure(); }
+    return !b || b.left < r.left || b.right > r.right || b.top < r.top || b.bottom > r.bottom || (opts.ok && !opts.ok(b.left - h.left, b.top - h.top)) ? 2 : cover(b); };
+  const lay = [r.right, r.bottom].concat(...ps.map(p => [p.left, p.top, p.right, p.bottom])).map(v => Math.round(v/4)).join(),
+    s = o.userData.search || (o.userData.search = {});
+  let at = s.spot ? go(s.spot) : 2;
+  if (at && (s.lay !== lay || s.was || (s.i >= s.list.length && Math.hypot(h.left - s.hx, h.top - s.hy) > 24))){
+    // one axis: as at home, or an edge of the box beside a panel's or the screen's edge
+    const axis = (lo, hi, from, to) => { const a = [null]; for (const p of ps) a.push([0, p[hi] + 3], [1, p[lo] - 3]); a.push([0, from + 1], [1, to - 1]); return a; },
+      xs = axis('left', 'right', r.left, r.right), ys = axis('top', 'bottom', r.top, r.bottom), w = h.right - h.left, ht = h.bottom - h.top;
+    const off = (t, from, size) => t ? t[1] - t[0]*size - from : 0;
+    s.list = []; for (const x of xs) for (const y of ys) s.list.push([x, y, off(x, h.left, w)**2 + off(y, h.top, ht)**2]);
+    s.list.sort((a, b) => a[2] - b[2]); s.i = 0; s.lay = lay; s.hx = h.left; s.hy = h.top; }
+  let least = Math.min(at, cover(h)); if (at > least) s.spot = null;
+  while (at && s.i < s.list.length && markWorked < MARK_WORK){ const t = s.list[s.i++], c = go([t[0], t[1]]); if (c < least){ least = c; s.spot = [t[0], t[1]]; if (!c) at = 0; } }
+  s.was = !at;
+  if (s.spot) go(s.spot); else o.position.copy(home);
+  return !at;
 }
 const markPanelRects = () => panelRects(MARK_PANELS).concat([...document.querySelectorAll('#spotTags .spotTag:not([hidden])')].map(e => e.getBoundingClientRect()));   // ("STAND HERE" is a label over the picture too)
 // WORDS (speech bubbles, name tags) are not placed afresh each frame as the marks above are, so their home is remembered: markBack puts a moved
@@ -30294,6 +30332,7 @@ function standBeside(o, opts){ const from = o.position.clone(), full = o.scale.c
 // tag's thing than its own (it would name the wrong one). Only the tags near you: far rooms' tags are left alone
 const _tagV = new THREE.Vector3();
 function tagsFrame(){
+  markWorked = 0;   // (once a frame: see markTry)
   const tags = [];
   for (const root of [labelRoot, decorRoot]) for (const o of root.children){ if (!o.isSprite || o.userData.label === undefined) continue; markBack(o);
     if ($('#hud').hidden || CINE.on || !o.visible || !root.visible) continue; o.updateMatrixWorld(true); _tagV.setFromMatrixPosition(o.matrixWorld);
