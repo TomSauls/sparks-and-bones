@@ -161,8 +161,9 @@ body.dlgOn #hand{visibility:hidden;}   /* the held item drew over the talk box a
 #hintStrip svg{width:18px;height:18px;margin-top:2px;}
 #hintStrip svg{width:16px;height:16px;flex:none;margin-top:1px;}
 #hintStrip span{min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;}   /* two lines at most, up in the corner: a long hint reached the middle of the screen and a click meant for the world opened it again (Novice run 4, s0104). Tap it to read it all. */
-#hintPoint{position:fixed;z-index:40;pointer-events:none;display:flex;flex-direction:column;align-items:center;animation:hpBob .6s ease-in-out infinite alternate;}
+#hintPoint{position:fixed;z-index:44;pointer-events:none;display:flex;flex-direction:column;align-items:center;animation:hpBob .6s ease-in-out infinite alternate;}
 #hintPoint[hidden]{display:none;}
+body.gride #hintPoint, body.chase #hintPoint{display:none;}   /* (a ride's words are over the whole HUD, and the Hint button it points at is away) */
 #hintPoint b{font-size:26px;line-height:1;color:var(--gold);text-shadow:0 2px 0 #5a3a00;}
 #hintPoint span{background:#fff3b0;color:#3a2a00;font-weight:700;font-size:15px;padding:4px 9px;border:3px solid #5a3a00;white-space:nowrap;}
 @keyframes hpBob{from{transform:translateY(0)}to{transform:translateY(6px)}}
@@ -246,6 +247,7 @@ body.cardUp #hand{visibility:hidden;}   /* (the held item's big picture never si
 #dlgMore{float:right;color:#c8281c;font-size:15px;font-weight:700;animation:objp .7s ease-in-out infinite alternate;margin-left:8px;}
 #beatArrow{position:fixed;top:42%;z-index:31;pointer-events:auto;cursor:pointer;font:700 22px "Atkinson Hyperlegible","Trebuchet MS",sans-serif;color:#3a2410;background:#f6e7c1;border:3px solid #6b4423;box-shadow:0 0 0 3px #2b1a0c,4px 4px 0 3px rgba(0,0,0,.35);padding:6px 12px;animation:beatNudge .6s ease-in-out infinite alternate;}
 #beatArrow.left{left:14px;} #beatArrow.right{right:14px;}
+#beatArrow{transition:none !important;}   /* (arrowDodge puts it back and reads its place in one go: under reduced motion's .01ms transitions it read the old place and jumped between two every frame) */
 @keyframes beatNudge{from{transform:translateX(0);}to{transform:translateX(6px);}}
 #beatArrow.left{animation-direction:alternate-reverse;}
 @media (prefers-reduced-motion: reduce){ #beatArrow{animation:none;} }
@@ -11489,7 +11491,16 @@ function cartWaitShow(m, k, w){ const on = cartWaits(k); let ar = m.userData.arr
   if (!on){ if (ar) ar.visible = false; m.userData.waits = false; return; }
   if (!ar){ ar = m.userData.arrow = new THREE.Mesh(new THREE.ConeGeometry(.28, .5, 4), new THREE.MeshBasicMaterial({color:0xffe14a, fog:false})); ar.rotation.x = Math.PI; ar.raycast = () => {}; m.add(ar); }
   const t = reduceMotion ? 0 : performance.now()*.006, hop = reduceMotion ? 0 : Math.abs(Math.sin(t))*.22;
-  ar.visible = true; m.userData.waits = true; m.position.y = w.y + hop; ar.position.y = 1.45 + (reduceMotion ? 0 : .12*Math.sin(t*1.3)); }
+  ar.visible = true; m.userData.waits = true; m.position.y = w.y + hop;
+  // (depth-tested, and a HUD panel could sit over it: it stands beside the panel like the other marks, and turns its tip to the cart from there)
+  ar.position.set(0, 1.45 + (reduceMotion ? 0 : .12*Math.sin(t*1.3)), 0); ar.scale.setScalar(1); ar.quaternion.setFromAxisAngle(_arX, Math.PI); m.updateWorldMatrix(true, false);
+  const home = _arH.copy(ar.position);
+  if (!standClear(ar, add => ballCorners(ar, .3, add))){ ar.position.copy(home); ar.scale.setScalar(1); }
+  else if (ar.position.distanceToSquared(home) > 1e-4) ar.quaternion.setFromUnitVectors(_arY, _arD.set(0, .6, 0).sub(ar.position).normalize()); }
+const _arX = new THREE.Vector3(1, 0, 0), _arY = new THREE.Vector3(0, 1, 0), _arH = new THREE.Vector3(), _arD = new THREE.Vector3(), _arC = new THREE.Vector3();
+// a box round a mark that turns: the same however it is turned
+function ballCorners(o, r, add){ _arC.setFromMatrixPosition(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse); const k = r*o.scale.x;
+  for (const u of [-k, k]) for (const v of [-k, k]) add(_arD.set(_arC.x + u, _arC.y + v, _arC.z)); }
 // Foreman Digby: a naked mole-rat in a hard hat (real facts: their front teeth are OUTSIDE their lips, so they dig without eating dirt)
 function makeMoleRat(){
   const g = new THREE.Group(), pink = wm(0xe8a8a0), dk = wm(0xc88880), tooth = wm(0xfff4d8), dark = wm(0x141014);
@@ -21427,7 +21438,7 @@ function toastFit(dt){ const t = $('#toast'); if (!t || typeof getComputedStyle 
 // own place, it stands just above or below, clear of them and of the top boxes; with nowhere clear it waits unseen
 function arrowDodge(){ const el = $('#beatArrow'); if (!el) return; if (el.style.top) el.style.top = ''; if (el.style.visibility) el.style.visibility = ''; if (el.hidden) return;
   const rect = e => e && !e.hidden && (e.id !== 'toast' || e.classList.contains('show')) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' ? e.getBoundingClientRect() : null;
-  const says = [$('#dlg'), $('#toast')].map(rect).filter(Boolean); if (!says.length) return; const a = el.getBoundingClientRect(), h = a.height;
+  const says = [$('#dlg'), $('#toast')].map(rect).concat(hintPointBox()).filter(Boolean); if (!says.length) return; const a = el.getBoundingClientRect(), h = a.height;
   const on = (q, y) => q.left < a.right + 8 && q.right > a.left - 8 && q.top < y + h + 8 && q.bottom > y - 8; if (!says.some(q => on(q, a.top))) return;
   const all = says.concat([$('#goalBox'), $('#card'), $('#crystals'), $('#hintStrip')].map(rect).filter(Boolean));
   const y = all.flatMap(q => [q.top - h - 10, q.bottom + 10]).filter(y => y >= 4 && y + h <= innerHeight - 4 && !all.some(q => on(q, y))).sort((m, n) => Math.abs(m - a.top) - Math.abs(n - a.top))[0];
@@ -21439,6 +21450,7 @@ function handFit(dt){ const hd = $('#hand'), tp = $('#tip'), nm = $('#itemName')
   if (hd.hidden){ if (HF.lift){ HF.lift = 0; hd.style.translate = ''; } hd.classList.remove('hudYield'); return; }
   const b = hd.getBoundingClientRect(); if (b.width < 2) return; const top = b.top + HF.lift, bot = b.bottom + HF.lift, l = b.left, r = b.right;   // (its own place: where it is, less the lift it has now)
   const obs = []; for (const e of [tp, nm, HF.ba || (HF.ba = $('#beatArrow')), HF.at || (HF.at = $('#achToast')), HF.cd || (HF.cd = $('#card'))]){   /* (and the table card: a2d-beeline s0005, s0037, the held part hid its result column) */ if (!e || e.hidden || (e.id === 'achToast' && !e.classList.contains('show')) || !e.getClientRects().length || (e === nm && !e.textContent.trim()) || getComputedStyle(e).visibility === 'hidden') continue;   /* (and the Look! arrow: Act 2 visual review, Express 1, it sat on the held part's picture) */ const q = e.getBoundingClientRect(); if (q.width > 2) obs.push({l:q.left, t:q.top, r:q.right, b:q.bottom}); }
+  { const q = hintPointBox(); if (q) obs.push({l:q.left, t:q.top, r:q.right, b:q.bottom}); }   // (the "Stuck? Click here" pointer: the picture in hand is drawn over the whole HUD)
   // (the HUD layout rule: it also keeps off the world's words, the squares he is working on and Barold (HUDB.handAvoid, four times a second):
   // it goes up the right band to the first clear place, and only if there is none does it go, never see-through)
   const avoid = HUDB.handAvoid || [], clearAt = lift => { const T = top - lift, B = bot - lift, R = {l, t:T, r, b:B};
@@ -25735,6 +25747,10 @@ function showHintPoint(){
   el.style.left = Math.max(8, Math.min(innerWidth - w - 8, rc.left + rc.width/2 - w/2)) + 'px'; el.style.top = (rc.bottom + 4) + 'px';
   b.classList.add('glow'); clearTimeout(A.hintPointT); A.hintPointT = setTimeout(hideHintPoint, 9000);
 }
+// its box on the page (with its bob): it says WHICH button by standing under it, so it never moves; the pop-ups drawn above the HUD (achPlace,
+// arrowDodge) stand off it instead
+function hintPointBox(){ const e = $('#hintPoint'); if (!e || e.hidden || !e.offsetWidth) return null; const left = parseFloat(e.style.left), top = parseFloat(e.style.top);
+  return {left, top, right:left + e.offsetWidth, bottom:top + e.offsetHeight + 6, width:e.offsetWidth, height:e.offsetHeight + 6}; }
 function hideHintPoint(){ const el = $('#hintPoint'); if (el) el.hidden = true; clearTimeout(A.hintPointT); const b = $('#btnHint'); if (b) b.classList.remove('glow'); }
 // a1 fix 3 (a1g7-beeline1 s14-21, a1g7-wobbly3 s31-47, a1g7-impatient4: Hint 2's see-through green squares by his plate fixed it every time;
 // before them all three wandered for 5-10 actions, and two never got there): in an Act 1 temple room with dust to lay (not one the
@@ -28148,6 +28164,7 @@ function achPlace(el){
   const boxes = ['#card', '#goalBox', '#hintStrip', '#topBtns', '#crystals', '#offLine'].map(q => $(q))   // (#offLine, someone's line on a strip: test-picture-guard part 4, room 9 at 900x600, stand 14,85: the toast sat 42x14 px on it, 2 runs in 3 since acc64b1d)
    .filter(e => e && !e.hidden && e.offsetParent !== null).map(e => [e.id, e.getBoundingClientRect()]).filter(([, b]) => b.width > 2 && b.height > 2);
   if (document.body.classList.contains('cine')){ const cs = $('#cineSkip'), b = cs && cs.getBoundingClientRect(); if (b && b.width > 2) boxes.push(['cineSkip', b]); }   // (the story's Skip button: never under a pop-up, fix round 1)
+  { const hp = hintPointBox(); if (hp) boxes.push(['hintPoint', hp]); }   // (the "Stuck? Click here" pointer: under it he could not see where it points)
   let all = boxes.map(([, b]) => b);
   const hbr = barHome(), floor = hbr ? hbr.top - 8 : window.innerHeight - 8;
   const place = x1 => { const x0 = x1 - w, bars = all.filter(b => b.right > x0 && b.left < x1); let top = top0, hit = null;
