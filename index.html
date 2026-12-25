@@ -16778,12 +16778,12 @@ function spotCovered(p){ const [tx, ty] = cellAtWorld(p.x, p.z), f = floorAt(tx,
   return n >= 3; }
 // is this spot really his to see? in the middle of the picture AND not under a panel of the HUD. playerSees alone answers 'yes' for a square under
 // the table card or Barold's box, so no Look! arrow came (bay 34 polish 7, a1u34-impatient4 s8-11). For a spot the words or a Hint name
-const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3(), MARK_PANELS = SPOT_PANELS.concat('topBtns', 'crystals', 'beatArrow', 'offLine', 'tut', 'idPop', 'hand', 'tip', 'itemName', 'achToast', 'hbRow', 'rideScore', 'rideBar', 'rideMsg', 'rideSay', 'rideScare');   // (MARK_PANELS, and the spot tags: what a drawn mark keeps off)
+const SPOT_PANELS = ['card', 'dlg', 'toast', 'goalBox', 'itemCard', 'hotbar', 'hintStrip'], _spotV = new THREE.Vector3(), MARK_PANELS = SPOT_PANELS.concat('topBtns', 'crystals', 'beatArrow', 'offLine', 'tut', 'idPop', 'hand', 'tip', 'itemName', 'achToast', 'hbRow', 'rideScore', 'rideBar', 'rideMsg', 'rideSay', 'rideScare', 'chaseMsg', 'chaseSay', 'chaseTrack', 'chaseKeys', 'chaseGrab', 'subtitle', 'stick', 'jumpBtn');   // (MARK_PANELS: THE list of what every mark, bubble and label keeps off; no other code keeps its own (test-tags-clear.js). A drawn mark also keeps off the spot labels: markPanelRects)
 function spotShown(p, frac, through){ if (!playerSees(p.x, p.y, p.z, frac) || (!through && spotCovered(p))) return false;
   camera.updateMatrixWorld(); const q = _spotV.set(p.x, p.y, p.z).project(camera), r = canvas.getBoundingClientRect(), x = r.left + (q.x + 1)/2*r.width, y = r.top + (1 - q.y)/2*r.height;
   return !panelRects(SPOT_PANELS).some(b => x > b.left && x < b.right && y > b.top && y < b.bottom); }
 // where those panels that are up stand on the page (HTML, over the whole picture: nothing in the world can be drawn above one)
-const FADES = new Set(['tip', 'itemName', 'achToast']);
+const FADES = new Set(['tip', 'itemName', 'achToast', 'toast']);   // (toast: a covered one is not seen)
 function panelRects(ids){ return ids.map(id => { const e = document.getElementById(id); if (!e || e.hidden || (id === 'toast' && !e.classList.contains('show')) || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || (FADES.has(id) && +getComputedStyle(e).opacity < .02)) return null;   // (these fade to nothing: no panel then; the others count from the moment they start to show)
   const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 ? r : null; }).filter(Boolean); }
 const seenAt = (x, z) => { const y = floorAtWorld(x, z); return [.25, .7, 1.15].some(h => playerSees(x, y + h, z)); };
@@ -20777,7 +20777,7 @@ function bubbleKeep(b){
   camera.updateMatrixWorld(); _bkU.setFromMatrixColumn(camera.matrixWorld, 1); _bkB.copy(_bkA).addScaledVector(_bkU, h/2).project(camera); const ty = _bkB.y, tz = _bkB.z; _bkB.copy(_bkA).addScaledVector(_bkU, -h/2).project(camera); const by = _bkB.y;   // (top and bottom along the screen's up)
   // (fix round 4: and under the top boxes: run 4's s0147 had a bubble sitting on the goal box and the hint strip)
   let ceil = .95; { _bkB.copy(_bkA).project(camera); const cx0 = (_bkB.x + 1)/2*innerWidth, hw0 = Math.abs(ty - by)/2*innerHeight/2*w/Math.max(1e-6, h);
-    ['#goalBox', '#hintStrip', '#crystals', '#card', '#topBtns'].forEach(id => { const e = $(id); if (!e || e.hidden || e.offsetParent === null || (e.classList.contains('overSign') && id !== '#hintStrip')) return; /* (and the buttons beside them; the hint strip's bulb too) */ const r = e.getBoundingClientRect(); if (r.width < 2 || r.top > innerHeight*.45 || cx0 + hw0 < r.left || cx0 - hw0 > r.right) return; ceil = Math.min(ceil, 1 - 2*(r.bottom + 6)/innerHeight); }); }
+    panelRects(MARK_PANELS.filter(id => !(id === 'goalBox' && $('#goalBox').classList.contains('overSign')))).forEach(r => { if (r.top > innerHeight*.45 || r.bottom > innerHeight*.6 || cx0 + hw0 < r.left || cx0 - hw0 > r.right) return; ceil = Math.min(ceil, 1 - 2*(r.bottom + 6)/innerHeight); }); }   // (the top ones; a see-through goal box, a sign behind it, is left)
   // (novice9-room9 runs 2 and 4: with Barold near and the view tipped down, the bubble's top line stayed under the top bar: the move
   // stopped at 0.9 of its height. It comes down the whole way to the clear height now, the area title's rule)
   // (a few steps: in perspective, looking down at him, one step came up short and the top line still sat under the bar; each step is
@@ -24576,6 +24576,10 @@ function buildSquareRects(r, cr){ const b = r.box, want = new Set(), I2 = (x, y)
   for (let x = b.x0 + 1; x < b.x1; x++) for (let y = b.y0 + 1; y < b.y1; y++){ const i = I2(x, y), c = at(x, y); if (c && (c.t === 'torch' || c.t === 'lever')){ want.add(i); continue; } if (!c && !S.walls[i] && near(x, y)) want.add(i); }   // (and levers: forest-run8 s0141, s0188, the labels sat on the levers)
   for (const i of want){ if (out.length > 60) break; const x = i % NX, y = (i / NX) | 0, p = cellPos(x, y), f = floorAt(x, y), c = at(x, y), h = c ? .9 : .05, q = screenBox([[p.x - .45, f, p.z - .45], [p.x + .45, f, p.z - .45], [p.x - .45, f + h, p.z + .45], [p.x + .45, f + h, p.z + .45]], cr); if (q && q.r > 0 && q.b > 0) out.push(q); }
   return out; }
+// a spot label never stays under a panel (MARK_PANELS, the marks' own list): it goes to another side of its spot, or stands just past the
+// panel's edge, still level with its spot or straight above / below it, its arrow still pointing the way (test-tags-clear.js)
+function spotTagFace(t, side){ t.el.classList.toggle('vert', Math.abs(side) === 2);
+  t.el.querySelector('.stL').hidden = side !== 1; t.el.querySelector('.stR').hidden = side !== -1; t.el.querySelector('.stU').hidden = side !== -2; t.el.querySelector('.stD').hidden = side !== 2; }
 function spotTagsFrame(){
   if (!SPOTTAG.list.length) return;
   const hud = $('#hud'), vw = window.innerWidth, vh = window.innerHeight, cr = canvas.getBoundingClientRect(); let changed = false;
@@ -24597,35 +24601,52 @@ function spotTagsFrame(){
   // (forest fix round 7, forest-run7b s0070: "the gap is EXACTLY under the SNEEZE LEVER label": a name tag never sits on a square you'd build
   // on (an empty floor square beside a lever, a wire or the answer's squares) or on a torch (the LAMP tag hid the torch, s0055))
   const keepClear = A.on && A.act === APE_ACT && A.rt && A.rt.room && live.some(t => t.kind === 'name') ? buildSquareRects(A.rt.room, cr) : [];
-  // (forest fix round 9, forest-run9 s0131: PUT IT HERE sat on the top buttons: no tag on the panels and buttons along the top)
-  const hudR = ['#goalBox', '#topBtns', '#card', '#crystals', '#hintStrip'].map(q => $(q)).filter(e => e && !e.hidden && e.offsetParent !== null).map(e => { const b2 = e.getBoundingClientRect(); return {l:b2.left, t:b2.top, r:b2.right, b:b2.bottom}; }).filter(q => q.r - q.l > 2);
   const vb = (() => { const r = barHome(); if (!r) return vh; return r.height > 4 && r.top > vh*.5 ? Math.min(vh, r.top - 2) : vh; })();   // (never under the item bar: fix round 4, run 4's s0199 had PUT IT HERE behind it)
+  const says = panelRects(MARK_PANELS).map(b2 => ({l:b2.left, t:b2.top, r:b2.right, b:b2.bottom}));
+  const said = R => says.reduce((a, g) => a + rectOver(R, g), 0);
   for (const t of live){
-    const s = t.spotRect, w = t.el.offsetWidth || 120, h = t.el.offsetHeight || 26, gap = 6;
-    const cy = Math.max(M8 + h/2, Math.min(vb - M8 - h/2, (s.t + s.b)/2)), cx = Math.max(M8 + w/2, Math.min(vw - M8 - w/2, (s.l + s.r)/2));
-    const fit = (l, tp) => ({l:Math.max(M8, Math.min(vw - M8 - w, l)), t:Math.max(M8, Math.min(vb - M8 - h, tp))});
+    // its size both ways (flat beside its spot, or stacked over / under it: taller, narrower), so a place is judged by the box it will have
+    const s = t.spotRect, gap = 6, size = () => [t.el.offsetWidth || 120, t.el.offsetHeight || 26], now = t.el.classList.contains('vert') ? 1 : 0, dim = t.dim && t.dimW === vw ? t.dim : (t.dim = [], t.dimW = vw, t.dim);
+    dim[now] = size(); if (!dim[1 - now]){ spotTagFace(t, now ? 1 : 2); dim[1 - now] = size(); spotTagFace(t, t.side); }
+    const mid = w => Math.max(M8 + w/2, Math.min(vw - M8 - w/2, (s.l + s.r)/2)), level = h => Math.max(M8 + h/2, Math.min(vb - M8 - h/2, (s.t + s.b)/2));
+    const right = e => [1, (w, h) => [e + gap, level(h) - h/2]], left = e => [-1, (w, h) => [e - gap - w, level(h) - h/2]], above = (e, up = 0) => [2, (w, h) => [mid(w) - w/2, e - gap - h - up*(h - 2)]], below = e => [-2, w => [mid(w) - w/2, e + gap]];
     // beside it: right, left, above, below. Each costs what it covers (another label, a wall sign, its own thing, another tagged thing),
     // how far the screen's edge pushed it, and a little for not being the usual place (right) or not where it was last frame (no flicker)
     let best = null; t.clean = false;
-    (t.over ? [[2, cx - w/2, s.t - gap - h], [2, cx - w/2, s.t - gap - 2*h - 4], [2, cx - w/2, (s.t + s.b)/2 - h]]   // (t.over: only over its spot, the arrow down)
-      : [[1, s.r + gap, cy - h/2], [-1, s.l - gap - w, cy - h/2], [2, cx - w/2, s.t - gap - h], [-2, cx - w/2, s.b + gap]]).forEach(([side, l, tp], i) => {
-      const f = fit(l, tp), R = {l:f.l, t:f.t, r:f.l + w, b:f.t + h};
+    const spots = t.over ? [above(s.t), above(s.t, 1), [2, (w, h) => [mid(w) - w/2, (s.t + s.b)/2 - h]]]   // (t.over: only over its spot, the arrow down)
+      : [right(s.r), left(s.l), above(s.t), below(s.b)];
+    const one = ([side, place], i) => {
+      const [w, h] = dim[Math.abs(side) === 2 ? 1 : 0], [l, tp] = place(w, h), f = {l:Math.max(M8, Math.min(vw - M8 - w, l)), t:Math.max(M8, Math.min(vb - M8 - h, tp))}, R = {l:f.l, t:f.t, r:f.l + w, b:f.t + h};
       let cost = i*25 + (side === t.side && !t.over ? -40 : 0) + (t.kind === 'put' && A.act === APE_ACT ? (Math.abs(side) === 1 ? 1e7 : side === -2 ? 400 : 0) : 0) + (Math.abs(f.l - l) + Math.abs(f.t - tp))*3 + rectOver(R, s)*2;
       const onL = placed.reduce((a, p) => a + rectOver(R, p), 0), onS = t.kind !== 'name' ? signs.reduce((a, g) => a + rectOver(R, g), 0) : 0, onB = t.kind === 'name' ? keepClear.reduce((a, g) => a + (rectOver(g, s) > .5*(g.r - g.l)*(g.b - g.t) ? 0 : rectOver(R, g)), 0) : 0;   // (not its own thing)
-      cost += onB*12 + hudR.reduce((a2, g2) => a2 + rectOver(R, g2), 0)*9;
+      cost += onB*12;
       cost += onL*8 + onS*6; if (!onL && !onS) t.clean = true;   // (t.clean: there was a place clear of the labels and the signs: test-ui-polish2.js)
       live.forEach(o => { if (o !== t) cost += rectOver(R, o.spotRect); });   // (and rather not on another tagged thing: the BANANA MACHINE label sat on room 9's gate)
-      if (!best || cost < best.cost) best = {side, R, cost}; });
+      const u = said(R); if (u) cost += 1e5 + u*10;
+      if (i >= spots.length) cost += (onL ? 5e4 : 0) + Math.hypot((R.l + R.r - s.l - s.r)/2, (R.t + R.b - s.t - s.b)/2)*3;   // (past a box: off the other labels first, then the nearer its spot the better)
+      if (!best || cost < best.cost) best = {side, R, cost}; };
+    spots.forEach(one);
+    // every usual place is under a panel (or on another label): any place beside the panels' edges that is clear of them all and still points at the spot: over or
+    // under it (its x still on the spot), or beside it (still level with it). A t.over label (PLATFORM, END) only ever over its spot, arrow down
+    const full = says.concat(placed), busy = R => full.some(q => rectOver(R, q) > 0);
+    if (said(best.R) || (says.length && busy(best.R))){ const sx = (s.l + s.r)/2, sy = (s.t + s.b)/2, cl = (v, a, b) => Math.max(a, Math.min(b, v)), edges = (lo, hi, n) => full.flatMap(q => [q[lo] - gap - n, q[hi] + gap]);
+      for (const v of t.over ? [true] : [true, false]){ const [w, h] = dim[v ? 1 : 0],
+          along = v ? [sx - w/2, ...edges('l', 'r', w)].map(x => cl(x, sx - w, sx)) : [sy - h/2, ...edges('t', 'b', h)].map(y => cl(y, s.t - h/2, s.b - h/2)),
+          across = v ? [s.t - gap - h, s.b + gap, ...edges('t', 'b', h)] : [s.r + gap, s.l - gap - w, ...edges('l', 'r', w)];
+        for (const a of new Set(along)) for (const c of new Set(across)){ const l = v ? a : c, tp = v ? c : a;
+          if ((!v && l + w > s.l && l < s.r) || l < M8 || l + w > vw - M8 || tp < M8 || tp + h > vb - M8 || (t.over && tp + h/2 >= sy) || said({l, t:tp, r:l + w, b:tp + h})) continue;
+          one([v ? (tp + h/2 < sy ? 2 : -2) : l < s.l ? -1 : 1, () => [l, tp]], spots.length); } } }
     // still on another label (the screen's edge squeezed it there): nudge it up or down, clear of it
-    const R = best.R;
-    for (let k = 0; k < 8; k++){ const hit = placed.find(p => rectOver(R, p) > 0); if (!hit) break;
-      const dn = hit.b + 2, up = hit.t - h - 2, okDn = dn + h <= vb - M8, okUp = up >= M8;
-      const nt = okDn && (!okUp || Math.abs(dn - R.t) <= Math.abs(up - R.t)) ? dn : okUp ? up : null; if (nt === null) break; R.t = nt; R.b = nt + h; }
+    const R = best.R, h = R.b - R.t;
+    // the nearest height that is clear of both; with none, clear of the labels at least, never further under a panel
+    for (const stop of [placed.concat(says), placed]){ if (!stop.some(p => rectOver(R, p) > 0)) break;
+      const nt = stop.flatMap(p => [p.b + 2, p.t - h - 2]).filter(y => y >= M8 && y + h <= vb - M8 && (!t.over || y + h/2 < (s.t + s.b)/2) && (stop === placed || Math.abs(best.side) === 2 || (y + h/2 > s.t - h && y + h/2 < s.b + h)) && !stop.some(p => rectOver({l:R.l, r:R.r, t:y, b:y + h}, p) > 0) && said({l:R.l, r:R.r, t:y, b:y + h}) <= said(R)).sort((a, b2) => Math.abs(a - R.t) - Math.abs(b2 - R.t))[0];
+      if (nt !== undefined){ R.t = nt; R.b = nt + h; break; } }
+    // (moved past its spot, up or down: the arrow turns to point back at it)
+    const sy = (s.t + s.b)/2; if (!t.over && Math.abs(best.side) === 2){ if (R.t > sy) best.side = -2; else if (R.b < sy) best.side = 2; }
     placed.push(R); t.onSign = signs.some(g => rectOver(R, g) > 0);
     if (best.side !== t.side){ t.side = best.side; changed = true; } t.rect = R;
-    const vert = Math.abs(best.side) === 2; t.el.classList.toggle('vert', vert);
-    t.el.querySelector('.stL').hidden = best.side !== 1; t.el.querySelector('.stR').hidden = best.side !== -1;
-    t.el.querySelector('.stU').hidden = best.side !== -2; t.el.querySelector('.stD').hidden = best.side !== 2;
+    spotTagFace(t, best.side);
     t.el.style.transform = `translate(${Math.round(R.l)}px,${Math.round(R.t)}px)`;
   }
   return changed;
