@@ -695,6 +695,10 @@ body.cardUp #hand{ visibility:hidden; }   /* (the held part in the corner never 
 body.deckHints #why{ left:auto; right:10px; transform:none; width:min(360px,44vw); }
 body.deckHints #toast{ left:auto; right:10px; transform:none; max-width:min(380px,44vw); }
 @media (min-width:601px){ body.deckHints #toast{ bottom:calc(240px + env(safe-area-inset-bottom,0px)); } }   /* (above the part in your hand: the held dust covered "TEST 1 is OFF.", quick pass legs-run24h, s0014) */
+/* a toast sent up top (.top, the forest's two places) hangs from its top alone. The side-hints and thumb-stick rules give #toast a bottom with a
+   stronger selector, and with both ends set it stretched into a tall panel (240 px at 900x600) that had no clear height, so "Step back!" waited
+   unseen. A new rule that gives #toast a `top` belongs in this list (test-toast-shape.js) */
+body #toast#toast.top.top, body.apeAct:not(.dlgOn) #toast#toast, body.apeTest #toast#toast{bottom:auto;}
 body.deckHints #dlg{ left:10px; transform:none; width:min(480px,50vw); }
 /* (round 31, quick pass legs-run32h, s0034: in the Landing Legs, Barold's box at the bottom covered the floor in front of CLAMP A, where you
    build. In an in-world bay his box goes up top on the left, over the wall, off the floor) */
