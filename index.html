@@ -439,6 +439,7 @@ body:has(#endCard:not([hidden])) #top{visibility:hidden;}   /* (the goal box nev
 #dlg[data-place=bl], #dlg[data-place=tl]{width:min(640px, calc(50vw - 18px)) !important;left:12px !important;right:auto !important;transform:none !important;}
 #dlg[data-place=br], #dlg[data-place=tr]{width:min(640px, calc(50vw - 18px)) !important;left:auto !important;right:12px !important;transform:none !important;}
 #goalBox.gtCut:not(.open) #goalText{display:none !important;}   /* (a goal line that would be cut to '...': not shown; the title and 'more' stay) */
+#goalBox.padCap, #card.padCap, #hintStrip.padCap{box-sizing:border-box;overflow-y:auto;touch-action:pan-y;pointer-events:auto;} #card.padCap .seqTime svg{max-width:110px;} #goalBox.padCap::after, #card.padCap::after, #hintStrip.padCap::after{content:'\25BC';position:sticky;bottom:0;align-self:flex-end;display:block;width:max-content;margin-left:auto;flex:0 0 auto;padding:0 5px;border-radius:9px;background:#9a7a3a;color:#fff;font-size:13px;line-height:18px;pointer-events:none;}   /* (more words further down: never cut with nothing to say so) */
 #card.hudTight h3{display:none;} #card.hudTight table{border-spacing:1px;} #card.hudTight th, #card.hudTight td{font-size:12px;padding:0 2px;line-height:1.1;} #card.hudTight svg{width:14px;height:14px;} #card.hudTight td.chk{font-size:13px;width:16px;} #card.hudTight .mixKey, #card.hudTight .note{display:none;}   /* (a1 fix 3: a folded chart that still scrolls: every row in the band) */
 #goalBox.hudFold:not(.open) #goalText{display:none !important;} #card.hudFold{box-sizing:border-box;max-height:calc(20vh - 10px - env(safe-area-inset-top,0px));overflow-y:auto;}   /* (too tall for the top band: the goal one line, the rest a tap away; the card scrolls in the band) */   /* (a world text, a square he is working on or Barold under it: it goes, never see-through) */
 body.hudSide #tip{position:absolute;left:calc(12px + env(safe-area-inset-left,0px));right:auto;bottom:calc(20vh - 4px);flex-direction:column;align-items:flex-start;gap:2px;max-width:calc(20vw - 14px);box-sizing:border-box;font-size:15px;padding:4px 8px;}
@@ -620,6 +621,7 @@ body:has(#touchPad:not([hidden])) #dlg{bottom:calc(274px + env(safe-area-inset-b
    between the stick and the jump button; the area title moves up out of its way */
 @media (orientation:landscape) and (max-height:500px){
   body.touchUI #dlg, body:has(#touchPad:not([hidden])) #dlg{bottom:calc(92px + env(safe-area-inset-bottom,0px));width:min(640px,calc(100vw - 364px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));font-size:18px;}
+  body.touchUI #offLine, body:has(#touchPad:not([hidden])) #offLine{max-width:calc(100vw - 364px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));}
   body.touchUI #toast, body:has(#touchPad:not([hidden])) #toast{max-width:calc(100vw - 364px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));}   /* (card-small round: a long line lay under the walk stick at 648x432) */
 }   /* (integration: 364 = twice the walk stick's 22 + 150 px (wip/touch) and a 10 px gap: the box sat over the stick at 844x390, test-playtest2) */
 body:has(#touchPad:not([hidden])) #toast{bottom:calc(274px + env(safe-area-inset-bottom,0px));}
@@ -701,6 +703,8 @@ body.deckHints #toast{ left:auto; right:10px; transform:none; max-width:min(380p
    unseen. A new rule that gives #toast a `top` belongs in this list (test-toast-shape.js) */
 body #toast#toast.top.top, body.apeAct:not(.dlgOn) #toast#toast, body.apeTest #toast#toast{bottom:auto;}
 body.deckHints #dlg{ left:10px; transform:none; width:min(480px,50vw); }
+/* (touch-small round: the deck's place at the left is the walk stick's on a short touch screen; there it stands between the stick and the jump button, as everywhere) */
+@media (orientation:landscape) and (max-height:500px){ body.deckHints:has(#touchPad:not([hidden])) #dlg{ left:50%; transform:translateX(-50%); width:min(480px,calc(100vw - 364px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))); } }
 /* (round 31, quick pass legs-run32h, s0034: in the Landing Legs, Barold's box at the bottom covered the floor in front of CLAMP A, where you
    build. In an in-world bay his box goes up top on the left, over the wall, off the floor) */
 @media (min-width:601px){ body.deckHints.bayTalk:not(.touchUI) #dlg{ top:calc(112px + env(safe-area-inset-top,0px)); bottom:auto; width:min(440px,46vw); } }
@@ -3337,6 +3341,7 @@ function fitCard(){ const w = $('#why'); if (w.hidden || $('#hud').hidden) retur
      its YES! ran below its edge. A Gate Card that does not fit under the top row covers it, from the top of the screen down to the bar) */
   const gc = w.classList.contains('gcard'); w.classList.remove('gcTall'); if (gc && top > 8){ w.style.bottom = bottom + 'px'; w.style.maxHeight = (H - bottom - top) + 'px'; w.classList.remove('tight'); if (w.scrollHeight > w.clientHeight + 2){ top = 8; w.classList.add('gcTall'); } }   /* (and the top row it covers goes while it is up, never under it: test-text) */
   w.style.bottom = bottom + 'px'; w.style.maxHeight = Math.max(120, H - bottom - top) + 'px';
+  { const r = w.getBoundingClientRect(), on = padRects().filter(p => across(r, p) && r.bottom > p.top && r.top < p.bottom); if (on.length){ bottom = Math.max(bottom, Math.round(H - Math.min(...on.map(p => p.top)) + 8)); w.style.bottom = bottom + 'px'; w.style.maxHeight = Math.max(120, H - bottom - top) + 'px'; } }   /* (a card at a side, or a wide one, lay under the stick or the jump button: it ends above them) */
   w.classList.remove('tight'); w.classList.toggle('tight', w.scrollHeight > w.clientHeight + 2); if (w.querySelector('#amCv')) mapCardFit(); { const x = $('#whyX'); if (x) x.hidden = !gc; } cardCue(); }
 // (a2f s0149: the Mega mode line showed only to a mouse wheel) a card with more to scroll shows a down arrow by its answers / Got it! (scroll
 // events only, never per frame)
@@ -16875,6 +16880,21 @@ function spotShown(p, frac, through){ if (!playerSees(p.x, p.y, p.z, frac) || (!
 const FADES = new Set(['tip', 'itemName', 'achToast', 'toast']);   // (toast: a covered one is not seen)
 function panelRects(ids){ return ids.map(id => { const e = document.getElementById(id); if (!e || e.hidden || (id === 'toast' && !e.classList.contains('show')) || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || (FADES.has(id) && +getComputedStyle(e).opacity < .02)) return null;   // (these fade to nothing: no panel then; the others count from the moment they start to show)
   const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 ? r : null; }).filter(Boolean); }
+// THE TOUCH CONTROLS where they stand (the stick's own place, not where a thumb has just pulled it). CAUSE (touch-small round): every box was
+// placed at a height from an edge, measured on a tall page (the strip 274 px up, a card from the top), and nothing that placed it asked where
+// the controls are: on a 432 px page the strip stood off the top and the jump button lay on the table card. ANYTHING THAT PLACES A HUD BOX
+// keeps off padRects() (or MARK_PANELS, which holds them). Guard test-screen-boxes.js
+function padRects(){ const tp = $('#touchPad'); if (!tp || tp.hidden) return [];
+  return [...tp.children].map(e => { if (!e.classList.contains('live') || !e._home) e._home = e.getBoundingClientRect(); return e._home; }).filter(r => r.width > 2); }
+const across = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0;
+// a top box never reaches a control or the screen's foot: it stops above and scrolls inside; with too little height for that, it goes
+function padCap(els){ const pads = padRects(), shut = new Set();
+  for (const e of els){ if (!e) continue; const at = e.scrollTop, had = e.classList.contains('padCap'); if (had){ e.classList.remove('padCap'); e.style.maxHeight = ''; }
+    if (e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.width < 2) continue;
+    const floor = Math.min(innerHeight - 4, ...pads.filter(p => across(r, p) && p.bottom > r.top).map(p => p.top - 6)); if (r.bottom <= floor + 1) continue;
+    if (floor - r.top < 60){ shut.add(e); continue; }
+    e.classList.add('padCap'); e.style.maxHeight = Math.floor(floor - r.top) + 'px'; if (had) e.scrollTop = at; }
+  return shut; }
 const seenAt = (x, z) => { const y = floorAtWorld(x, z); return [.25, .7, 1.15].some(h => playerSees(x, y + h, z)); };
 // a free spot to land in front of you: just ahead on the trail if you're on it, otherwise wherever you're looking
 function landSpot(TP){
@@ -21100,10 +21120,17 @@ function offLineFrame(dt){
   // was under it: it stands just above whatever is at the bottom (the strip, the part's name, the bar), keeps clear of the held part's
   // picture beside it, and it is one of the screen's texts (screenTextBoxes), so a toast moves off it)
   { const shownEl = e => e && !e.hidden && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 2;
-    const low = (DLG.on ? ['#dlg'] : ['#tip', '#itemName', '#hotbar']).map(q => $(q)).filter(shownEl).map(e => e.getBoundingClientRect().top);
-    { const bt = low.length ? Math.round(innerHeight - Math.min(...low) + 8) + 'px' : ''; if (el.style.bottom !== bt){ el.style.bottom = bt; TF.t = 1e9; } }   // (moved: a toast looks again on the next frame, not 0.1 s on)
     const hd = $('#hand'), hr = hd && !hd.hidden && getComputedStyle(hd).visibility !== 'hidden' ? hd.getBoundingClientRect() : null;
-    el.style.maxWidth = hr && hr.width > 2 && hr.left > innerWidth/2 ? Math.max(240, Math.floor(2*(hr.left - innerWidth/2) - 12)) + 'px' : ''; }
+    el.style.maxWidth = hr && hr.width > 2 && hr.left > innerWidth/2 ? Math.max(240, Math.floor(2*(hr.left - innerWidth/2) - 12)) + 'px' : '';
+    // (its place: above the keys strip, the part's name and the bar. Only where that sends it into the top fifth, off the screen (the strip up in
+    // the left band on a short page) or onto a touch control does it stand above just what is under it. CAUSE (test-room313): that second rule
+    // was used on every page, and the strip came down over the green shape he was told to click, where a tap is its own for a while)
+    const me = el.getBoundingClientRect(), boxes = (DLG.on ? ['#dlg'] : ['#tip', '#itemName', '#hotbar']).map(q => $(q)).filter(shownEl).map(e => e.getBoundingClientRect()), pads = padRects();
+    const over = list => list.length ? Math.round(innerHeight - Math.min(...list.map(q => q.top)) + 8) : 0;
+    let b = over(boxes); const top = innerHeight - b - me.height;
+    if (top < innerHeight*.2 || pads.some(p => across(me, p) && top < p.bottom && innerHeight - b > p.top)) b = over(boxes.concat(pads).filter(q => across(me, q)));
+    { const bt = b ? b + 'px' : ''; if (el.style.bottom !== bt){ el.style.bottom = bt; TF.t = 1e9; } }   // (moved: a toast looks again on the next frame, not 0.1 s on)
+  }
   best.T.stripMs = (best.T.stripMs || 0) + dt; if (best.T.stripMs >= Math.min(1500, READ_MS(best.T.n)*.4)) best.T.missOk = true;
 }
 function bubbleMissCheck(b){ const T = b.userData.type; if (!T || T.missOk || T.logged) return; T.logged = true; BEAT.missed.push({t:Math.round(A.clock || 0), text:T.text, who:T.who || null, flavour:!!(T.flavour || !T.who), superseded:!!T.superseded, seenMs:Math.round(T.seenMs || 0)}); if (BEAT.missed.length > 400) BEAT.missed.shift(); }
@@ -21537,7 +21564,7 @@ function toastFit(dt){ const t = $('#toast'); if (!t || typeof getComputedStyle 
 // own place, it stands just above or below, clear of them and of the top boxes; with nowhere clear it waits unseen
 function arrowDodge(){ const el = $('#beatArrow'); if (!el) return; if (el.style.top) el.style.top = ''; if (el.style.visibility) el.style.visibility = ''; if (el.hidden) return;
   const rect = e => e && !e.hidden && (e.id !== 'toast' || e.classList.contains('show')) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' ? e.getBoundingClientRect() : null;
-  const says = [$('#dlg'), $('#toast')].map(rect).concat(hintPointBox()).filter(Boolean); if (!says.length) return; const a = el.getBoundingClientRect(), h = a.height;
+  const says = [$('#dlg'), $('#toast')].map(rect).concat(hintPointBox(), padRects()).filter(Boolean); if (!says.length) return; const a = el.getBoundingClientRect(), h = a.height;
   const on = (q, y) => q.left < a.right + 8 && q.right > a.left - 8 && q.top < y + h + 8 && q.bottom > y - 8; if (!says.some(q => on(q, a.top))) return;
   const all = says.concat([$('#goalBox'), $('#card'), $('#crystals'), $('#hintStrip')].map(rect).filter(Boolean));
   const y = all.flatMap(q => [q.top - h - 10, q.bottom + 10]).filter(y => y >= 4 && y + h <= innerHeight - 4 && !all.some(q => on(q, y))).sort((m, n) => Math.abs(m - a.top) - Math.abs(n - a.top))[0];
@@ -24493,15 +24520,27 @@ if (typeof ResizeObserver === 'function') setTimeout(() => { try { const t0 = do
 function hudLayout(){
   const E = HUDB.els || (HUDB.els = {gb:$('#goalBox'), wrap:$('#hotbarWrap'), tip:$('#tip'), nm:$('#itemName'), hd:$('#hand'), cr:$('#crystals'), tb:$('#topBtns'), hs:$('#hintStrip'), card:$('#card'), top:$('#top'), hud:$('#hud')});
   const body = document.body, band = hudBands(), live = A.on && inFP() && !E.hud.hidden && S.mode === 'adventure';
-  if (innerWidth !== HUDB.W || innerHeight !== HUDB.H){ HUDB.W = innerWidth; HUDB.H = innerHeight; HUDB.side = false; body.classList.remove('hudSide'); return; }   // (a new page size: measured afresh next time)
+  if (innerWidth !== HUDB.W || innerHeight !== HUDB.H){ HUDB.W = innerWidth; HUDB.H = innerHeight; HUDB.side = false; body.classList.remove('hudSide'); if (E.tip) E.tip.style.maxWidth = ''; return; }   // (a new page size: measured afresh next time)
   const vis = e => !!e && !e.hidden && e.getClientRects().length > 0 && e.getBoundingClientRect().width > 2;   // (offsetParent is null for a fixed box: the held part, the strip in the left band)
   // 1. the bottom stack: the controls strip and the part's name stand over the bar while they fit in the bottom band; once either would reach
   // into the middle of the view, both stand in the left band, the strip's words one under another (and stay there for this page size)
   if (!HUDB.side){ let top = innerHeight; for (const e of [E.tip, E.nm]) if (vis(e) && (e !== E.nm || E.nm.textContent.trim())) top = Math.min(top, e.getBoundingClientRect().top);
     if (top < band.b - 10){ HUDB.side = true; body.classList.add('hudSide'); } }
   // (placed in the bar's own box, so they keep their offsetParent: the name over the band, the strip over the name; on a touch screen, over the walk stick)
-  if (HUDB.side){ const wb = innerHeight - (barHome() || {bottom: innerHeight}).bottom, nh = vis(E.nm) && E.nm.textContent.trim() ? E.nm.offsetHeight + 8 : 0, b0 = Math.max(innerHeight - band.b + 6, body.classList.contains('touchUI') ? 274 : 0) - wb, nb = Math.round(b0) + 'px', tb = Math.round(b0 + nh) + 'px';
-    if (E.nm.style.bottom !== nb) E.nm.style.bottom = nb; if (E.tip.style.bottom !== tb) E.tip.style.bottom = tb; }
+  // (in the left band over the walk stick: 274 px up where the page is tall enough; on a short one just over the stick's own top, then as wide as
+  // the stick so it is lower; with no room even so, under the top boxes, it goes: never off the screen)
+  let tipShut = false;
+  if (HUDB.side){ const wb = innerHeight - (barHome() || {bottom: innerHeight}).bottom, nh = vis(E.nm) && E.nm.textContent.trim() ? E.nm.offsetHeight + 8 : 0, stick = padRects().filter(p => p.left < innerWidth/3)[0];
+    let b0 = Math.max(innerHeight - band.b + 6, body.classList.contains('touchUI') ? 274 : 0);
+    if (E.tip.style.maxWidth) E.tip.style.maxWidth = '';
+    if (stick && vis(E.tip)){ const ceil = Math.max(0, ...[E.gb, E.card, E.tb, E.cr, E.hs].filter(e => vis(e) && !e.classList.contains('hudYield') && e.getBoundingClientRect().left < stick.right).map(e => e.getBoundingClientRect().bottom)) + 4;
+      const over = () => innerHeight - b0 - nh - E.tip.offsetHeight < ceil;
+      if (over()) b0 = Math.round(innerHeight - stick.top + 6);
+      if (over()) E.tip.style.maxWidth = Math.round(stick.right - E.tip.getBoundingClientRect().left) + 'px';
+      tipShut = over(); }
+    const nb = Math.round(b0 - wb) + 'px', tb = Math.round(b0 - wb + nh) + 'px';
+    if (E.nm.style.bottom !== nb) E.nm.style.bottom = nb; if (E.tip.style.bottom !== tb) E.tip.style.bottom = tb;
+    if (E.tip.classList.contains('hudYield')) E.tip._yR = E.tip.getBoundingClientRect(); }
   // (23 Dec leftovers, "the repeater's name is not shown when he picks it up": in the Fuel Valves the old wire in its groove counts as his
   // squares, so the name just picked was gone before it was read. Just picked (.show, 2 s) it keeps off words and glowing squares only)
   // 2. what can make way does, while a world text (or, for the bottom ones, a square he is working on) is under it: it goes, never see-through
@@ -24511,12 +24550,15 @@ function hudLayout(){
   // (a thing that has gone is judged by the place it had: it comes back once that place is clear, without flickering)
   const hitsAt = (e, list) => e && e.classList.contains('hudYield') && e._yR ? hitR(box(e._yR), list) : hits(e, list);
   const mach = live ? machineRects() : [], work = live ? workRects() : [];   // (the room's machines: the gate, the penguin box, the gold penguin, the lever)
-  yieldTo(E.tip, live && hitsAt(E.tip, texts.concat(sq, work, charRects()))); yieldTo(E.nm, live && hitsAt(E.nm, texts.concat(sq, E.nm.classList.contains('show') ? [] : work))); yieldTo(E.cr, false); bandSlide(E.cr, [E.gb, E.tb, E.card, E.hs], live ? texts : [], hitR);   // (r9i-wobbly s0009: the keys list on his dust line)
+  yieldTo(E.tip, tipShut || (live && hitsAt(E.tip, texts.concat(sq, work, charRects())))); yieldTo(E.nm, live && hitsAt(E.nm, texts.concat(sq, E.nm.classList.contains('show') ? [] : work))); yieldTo(E.cr, false); bandSlide(E.cr, [E.gb, E.tb, E.card, E.hs], live ? texts : [], hitR);   // (r9i-wobbly s0009: the keys list on his dust line)
   yieldTo(E.card, false); yieldTo(E.tb, false); tbPlace(E, live ? texts : [], hitR); bandSlide(E.card, [E.gb, E.tb, E.cr, E.hs], live && !(E.card && E.card.querySelector('.seqTime')) ? texts : [], hitR);   /* (never the buttons: More and Hint are the child's way out. novice r9g s0043-s0046: they went while a sign was under them and he could not press Hint a second time. They slide along the top band to a clear place instead; with none, they stay) */ yieldTo(E.gb, live && A.act !== APE_ACT && !E.gb.classList.contains('open') && hitsAt(E.gb, texts));   // (the forest keeps its own goal-box rules: signDodge, roomRead)   // (the counter card and the buttons too: the GATE plaque clipped under More / Hint; a child turns, and they are back)
   HUDB.handAvoid = live ? texts.concat(sq, work, mach, bar ? [bar] : []) : [];
   // (Act 2 a2a-beeline s0033-s0045: the Redstone Dust card sat on the table's answer line. The part's card goes while it would sit on the
   // table, the goal box, the hint strip or the talk box: it is a reminder, the table is the lesson)
   { const ic = E.ic || (E.ic = $('#itemCard')); if (ic){ const fits = !vis(ic) || itemCardFit(ic, texts); yieldTo(ic, live && !fits); toastWaits(ic); } }   /* (way24, a2m-wobbly s0116, a2l s0064: the big torch card sat on Test 4's and Test 5's wall signs: it gives way to the world's words too, rule 6b) */   // (and the machines: r9i-wobbly s0011-s0048, the card over the penguin box and the gold penguin)   // (the held part's picture moves up off them, or goes: handFit)
+  // (nor do the top boxes reach the touch controls or the foot of the screen: the goal box opened, the Fuel Valves' tall card)
+  { const shut = padCap([E.gb, E.tb, E.card, E.cr, E.hs]); for (const e of [E.gb, E.card, E.cr, E.hs]) if (shut.has(e)) yieldTo(e, true); else if (e === E.gb && e._padShut) yieldTo(e, false);
+    for (const e of [E.gb, E.cr, E.hs]) if (e) e._padShut = shut.has(e); }
   // 2b. the talk box stands at the bottom unless his wire or the square he works on is under it: then it stands where fewest of them are
   // (under the top row, or half as wide at a side), judged by the bottom place it had, so it doesn't hop. Never two boxes stacked on his floor: toasts already keep off the talk box (toastFit)
   { const dl = E.dlg || (E.dlg = $('#dlg')); if (dl){ const on = live && !dl.hidden && vis(dl); if (!on){ if (dl.dataset.place) delete dl.dataset.place; dl._places = null; }
@@ -24525,7 +24567,7 @@ function hudLayout(){
       { let tb2 = band.t; for (const e of [E.gb, E.tb, E.card, E.cr, E.hs]) if (vis(e) && !e.classList.contains('hudYield') && !(e === E.card && e.querySelector('.seqTime'))) tb2 = Math.max(tb2, e.getBoundingClientRect().bottom); const v2 = Math.round(tb2 + 6) + 'px'; if (dl.style.getPropertyValue('--dlgTop') !== v2) dl.style.setProperty('--dlgTop', v2); }
       // (never on another box: a toast or Barold's strip under it counts as ten squares. r9i-wobbly s0047: two boxes over the middle at once)
       const boxes = [$('#toast'), OFFL, E.card, E.gb, E.tb, E.cr, E.hs].filter(e => e && !e.hidden && (e.id !== 'toast' || e.classList.contains('show')) && e.getClientRects().length && !e.classList.contains('hudYield')).map(e => box(e.getBoundingClientRect()));   // (the top row too, in every act: test-text, an opened goal box over the talk box under it)
-      const mine = workRects(), cnt = (L2, Q) => L2.filter(w => { const x = (w.l + w.r)/2, y = (w.t + w.b)/2; return x > Q.l && x < Q.r && y > Q.t && y < Q.b; }).length, cover = Q => 100*cnt(mine, Q) + 10*boxes.filter(b2 => hitR(Q, [b2])).length + cnt(work, Q);   // (his own squares first, then another box, then the glowing squares and the machines)   // (a square is hidden when its middle is under the box)
+      const pads = padRects(), mine = workRects(), cnt = (L2, Q) => L2.filter(w => { const x = (w.l + w.r)/2, y = (w.t + w.b)/2; return x > Q.l && x < Q.r && y > Q.t && y < Q.b; }).length, cover = Q => 1000*pads.filter(p => Math.min(Q.r, p.right) - Math.max(Q.l, p.left) > 2 && Math.min(Q.b, p.bottom) - Math.max(Q.t, p.top) > 2).length + 100*cnt(mine, Q) + 10*boxes.filter(b2 => hitR(Q, [b2])).length + cnt(work, Q);   // (his own squares first, then another box, then the glowing squares and the machines)   // (a square is hidden when its middle is under the box)
       const now = box(dl.getBoundingClientRect()), at = {}; at[cur] = now; let best = cur, bc = cover(now);
       if (bc){ for (const k of ['', 'top', 'bl', 'br', 'tl', 'tr']){ if (k === cur) continue; if (k) dl.dataset.place = k; else delete dl.dataset.place; at[k] = box(dl.getBoundingClientRect()); const c2 = cover(at[k]); if (c2 < bc){ bc = c2; best = k; } }   // (each place tried for its real size, in the same moment: nothing is drawn between)
         if (best) dl.dataset.place = best; else delete dl.dataset.place; if (best !== cur) dl._moved = {at:performance.now(), from:now}; }   // (a1 fix 1: where it stood, for a tap that was on its way: dlgMovedTap)
@@ -28285,6 +28327,7 @@ function achPlace(el){
    .filter(e => e && !e.hidden && e.offsetParent !== null).map(e => [e.id, e.getBoundingClientRect()]).filter(([, b]) => b.width > 2 && b.height > 2);
   if (document.body.classList.contains('cine')){ const cs = $('#cineSkip'), b = cs && cs.getBoundingClientRect(); if (b && b.width > 2) boxes.push(['cineSkip', b]); }   // (the story's Skip button: never under a pop-up, fix round 1)
   { const hp = hintPointBox(); if (hp) boxes.push(['hintPoint', hp]); }   // (the "Stuck? Click here" pointer: under it he could not see where it points)
+  for (const b of padRects()) boxes.push(['pad', b]);
   let all = boxes.map(([, b]) => b);
   const hbr = barHome(), floor = hbr ? hbr.top - 8 : window.innerHeight - 8;
   const place = x1 => { const x0 = x1 - w, bars = all.filter(b => b.right > x0 && b.left < x1); let top = top0, hit = null;
