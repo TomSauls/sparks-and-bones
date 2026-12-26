@@ -3492,13 +3492,19 @@ function boxesWatch(){ const now = performance.now(), view = [P.x, P.z, P.yaw, P
     if (p && !BOXW.his && (turned ? !r && tapBoxEnded(id) : !r || Math.abs(r.left + r.right - p.left - p.right) > 48 || Math.abs(r.top + r.bottom - p.top - p.bottom) > 48)) BOXW.gone[id] = {q:p, at:now};   // (jumped: its middle moved more than 24 px)
     BOXW.seen[id] = r; }
   BOXW.his = false; }
+// (first-tap round: a host's hello puts the walk-in line away as you come in, and your very first tap, under where it was, put no dust down, with
+// no word. Taps on the floor are for the floor while a hello is up, so what the hello moves or puts away leaves no late tap behind)
+function boxesForget(){ BOXW.gone = {}; BOXW.seen = {}; }
 addEventListener('pointerdown', e => { boxesWatch(); BOXW.his = true; LATE.id = null; if (document.pointerLockElement) return;   // (a grabbed mouse aims with the crosshair, at no box)
   const hit = e.target.closest && e.target.closest(TAP_BOXES.map(k => '#' + k).join()); if (e.target !== canvas && !hit) return;   // (a button or a slot under the finger is what he pressed)
   const now = performance.now(), id = TAP_BOXES.find(k => { const g = BOXW.gone[k]; return g && now - g.at < TAP_GRACE_MS && !(hit && hit.id === k) && e.clientX >= g.q.left && e.clientX <= g.q.right && e.clientY >= g.q.top && e.clientY <= g.q.bottom; });
   if (!id) return; A.lateTaps = (A.lateTaps || 0) + 1;
   if (!hit){ LATE.id = e.pointerId; return; }
   TAPQ.until = now + 350; e.stopPropagation(); e.preventDefault(); }, true);   // (another box came up there, the new toast: it was not aimed at, it stays to be read)
-['pointerup', 'keydown'].forEach(k => addEventListener(k, e => { if (!e.repeat) BOXW.his = true; }, true));
+// (first-tap round: what his press puts away is not always put away AT the lift. A slot's click can come a frame after its pointerup, the wheel
+// sends neither, and a hold acts on a timer: the line he had just put away himself then made his next tap LATE, and the dust did not go down.
+// So the click and the wheel count too, and so does the act itself (act(), and the hooks that stand in for his pick))
+['pointerup', 'click', 'wheel', 'keydown'].forEach(k => addEventListener(k, e => { if (!e.repeat) BOXW.his = true; }, {capture:true, passive:true}));
 
 let sel = 1;
 const hotbar = $('#hotbar');
@@ -4279,7 +4285,17 @@ function updateTip(){
   const html = (nudging ? `<span><b>${nudgeMsg}</b></span>` : '') + tt.join('');
   if (el.innerHTML !== html) el.innerHTML = html;
 }
-function nudge(msg){ SAID++; nudgeMsg = msg; nudgeUntil = performance.now() + 3500; updateTip(); }
+// (first-tap round: a nudge is the answer to a tap that did nothing, and the strip can be off the screen: yielded on a short touch page or
+// under a world's words, not drawn at all on a phone or in a talk. Then the same words are said as a line (#toast, which is read out too).
+// Looked at when it is said and again after each HUD layout, which can put the strip away a moment later. Once a nudge)
+let nudgeOwed = false;
+function tipSeen(){ const el = $('#tip'), s = el && el.querySelector('span'); if (!s || el.hidden || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false;
+  const r = s.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2; return r.width > 2 && x > 0 && y > 0 && x < innerWidth && y < innerHeight && el.contains(document.elementFromPoint(x, y)); }
+function nudgeReach(){ if (!nudgeOwed || performance.now() >= nudgeUntil || $('#hud').hidden || tipSeen()) return; nudgeOwed = false;
+  const t = $('#toast'); if (t.classList.contains('show') && !toastUnseen(t) && t.textContent === nudgeMsg.replace(/<[^>]+>/g, '')) return;   // (said as a line already: once is enough)
+  TOAST_ARB.now = true; try { showToast(nudgeMsg); } finally { TOAST_ARB.now = false; }
+  TF.said = t.textContent; TF.since = performance.now() - 3000; }   // (it answers a tap: with no clear height it takes a free spot now, not after 2.5 s unseen)
+function nudge(msg){ SAID++; nudgeMsg = msg; nudgeUntil = performance.now() + 3500; nudgeOwed = true; updateTip(); nudgeReach(); }
 function refreshViewUI(){
   terrainRoot.children.forEach(m => { if (m.userData.roof) m.visible = viewFP; });
   setTimeout(updateTip, 0);
@@ -5397,7 +5413,7 @@ function actOnce(cx, cy, mode, how){
   if (!DLG.on && ($('#toast') || {}).textContent === TALK_CLOSED) hideToast();   // (forest fix round 25, forest-run25h s0030-s0032: "Talk closed..." sat on for three clicks; it goes with the next one)
   { const q = DLG.gone; if (!DLG.on && q && mode === 'use' && A.on && A.act === APE_ACT /* (integration: the forest's rule, in the forest; elsewhere touch's tap guard and the Legs' clicks: test-touch's short tap) */ && performance.now() - q.at < (A.rt && A.rt.room ? 1500 : 6000) && cx >= q.l - 8 && cx <= q.r + 8 && cy >= q.t - 8 && cy <= q.b + 8){ DLG.gone = null; return; } }   // a tap meant for a talk box that has just gone: nothing (forest fix round 13, forest-run13h s0064: it put dust down; round 14, forest-run14h s0023: outside a test, 6 s)
   if (DLG.on && !dlgThrough()){ if (A.on && A.act === APE_ACT && mode === 'use' && !CINE.on && !A.apeCine && dlgFinish()){ const lv = inFP() ? leverOnRay(cx, cy, pick(cx, cy)) : null; if (lv && interact(lv)){ syncVisuals(); return; } if (inFP() && !DLG.on && !asking && ghostClickThrough(cx, cy)) return; tapQuiet(); if (!DLG.on) showToast(TALK_CLOSED, false, 2600); return; } dlgAdvance(); if (!DLG.on) tapQuiet(); return; }   // (forest fix round 11: in the forest a click on the world finishes the talk)   // (a click ON a lever while someone talks: the talk ends AND the lever flips, forest-run18h s0036; fix round 18)
-  if (mode === 'use' || mode === 'break'){ itemCardHide(); toastStale(); }   // (round 30, legs-run31h s0038 / s0043: the item card goes on a click on the world; an old line goes on your next go, never stays over what you do next)
+  if (mode === 'use' || mode === 'break'){ BOXW.his = true; itemCardHide(); toastStale(); }   // (round 30, legs-run31h s0038 / s0043: the item card goes on a click on the world; an old line goes on your next go, never stays over what you do next)
   if (A.gRide){ rideTap(cx, cy); return; }   // Act 3's ghost train ride
   { const ol = $('#offLine'); if (mode === 'use' && ol && !ol.hidden){ const r = ol.getBoundingClientRect(); if (cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8){ tapQuiet(); return; } } }   // (a tap on the strip of someone's line is for the strip, never the floor under it: forest-run20h step 10 put dust down through it. Fix round 20)
   if (mode === 'use' && $('#why').hidden && partyDialTap(cx, cy)) return;   // room 12's PARTY POWER button
@@ -5570,7 +5586,7 @@ function placeSay(item, x, y, clicked, turn){
   const n0 = SAID; if (place(item, x, y, clicked, turn)){ if (SAID === n0) legsOffPad(item, x, y); return true; }
   if (SAID !== n0 || !A.on || item === 'pick' || !ITEMS[sel] || (inb(x, y) && isPit(x, y))) return false;   // (a far click over a gap says nothing, by design: script-pass 28)
   const nm = ITEMS[sel].name, o = inb(x, y) ? at(x, y) : null;
-  if (SOLID.has(item) && overlapsPlayer(x, y)){ nudge(PLACE_ME); placeWhy(PLACE_ME); }   // (a toast as well as the strip: wip/jungle-nav round 12)
+  if (SOLID.has(item) && overlapsPlayer(x, y)){ placeWhy(PLACE_ME); nudge(PLACE_ME); }   // (a toast as well as the strip: wip/jungle-nav round 12)
   else { sfx.nope(); const on = o && (ITEMS.find(i => i.id === o.t) || {}).name; if (o && o.t === 'dust' && !o.locked){ if (item !== 'dust') flashCell([x, y], 2600); } else if (o && on && !(A.rt && A.rt.room && A.rt.room.oneGuide)) DIRS.forEach(([dx, dy]) => { const q = [x + dx, y + dy]; if (inb(...q) && !at(...q) && passableCell(...q) && !overlapsPlayer(...q)) flashCell(q, 5000); });   // (Lane J, leo-room10d s0017-s0019: "the square next to it": which? They glow; not the one you stand on)   // ("that square" shows itself, and the words keep clear of it: Leo, room 9 re-run s0023-s0025, the box sat on the square)
     showToast(o && o.t === 'dust' && item === 'dust' ? dustSay(o) : o ? (o.t === 'dust' && !o.locked ? `Your dust is in that square. ${padMode ? 'Press ' + PN(PB.brk) + ' on it' : lastTouch ? 'HOLD your finger on it' : 'HOLD the click on it'} to pick it up. Then put the ${nm} there.` : on ? `The ${on} is in that square. Put the ${nm} on the square next to it.` : `Something is already in that square. Put the ${nm} on an empty square.`)
     : !inb(x, y) || wallAt(x, y) ? `That's a wall. Put the ${nm} on the floor.` : `The ${nm} can't go there. Try the next square.`); }
@@ -7075,7 +7091,7 @@ function frame(now){
   if (cam.auto){ cam.theta += dt*0.00006; updateCam(); }
   menuSceneFrame(now);
   pollPad(dt); menuUnderSync();
-  zoneTitleFit(dt); toastFit(dt); handFit(dt); achFrameFit(); tipClock += dt; if (tipClock > 250){ tipClock = 0; if (!$('#hud').hidden) updateTip(); signDodge(); hudLayout(); }
+  zoneTitleFit(dt); toastFit(dt); handFit(dt); achFrameFit(); tipClock += dt; if (tipClock > 250){ tipClock = 0; if (!$('#hud').hidden) updateTip(); signDodge(); hudLayout(); nudgeReach(); }
   toastDodge();
   if (inFP()){ stepFP(gdt); if (!lastTouch || padMode){ if (aimStale()){} else if (aimDue()){ const [cx,cy] = aimPoint(); hover(cx, cy); } } else if (outline.visible){ outline.visible = false; previewRoot.clear(); previewKey = ''; } hbDodgeFrame(gdt); holdMarkFrame(now); handArrowFrame(); deckNameFrame(); } else if (document.body.classList.contains('hbDodge')) document.body.classList.remove('hbDodge');
   else { setFov(TOP_FOV); keyMoveOverhead(gdt); }
@@ -21823,6 +21839,7 @@ function captainHello(r){
   if (!A.on || DLG.on || !A.rt || A.rt.room !== r || A.solved.has(r.id)) return;
   (A.helloSeen = A.helloSeen || new Set()).add(r.id);
   dlgStart([[r.host || 'Captain', r.hello]]); DLG.hello = r.id;
+  boxesForget();
 }
 // turn the player's head towards a part and make it glow, so the demo is never missed
 function whyFocus(cell){
@@ -33104,7 +33121,7 @@ window.__game = {
     },
     goal(){ return document.getElementById('goalText').textContent; },
     bubble(){ const b = A.monkey && A.monkey.userData.bubble; return b ? (b.userData.text || '(bubble)') : ''; },
-    selectItem(id){ const i = ITEMS.findIndex(it => it.id === id); if (i < 0 || hotbar.children[i].hidden) return false; select(i); return true; },
+    selectItem(id){ const i = ITEMS.findIndex(it => it.id === id); if (i < 0 || hotbar.children[i].hidden) return false; BOXW.his = true; select(i); return true; },
     hintText(){ $('#btnHint').click(); return $('#whyText').textContent; },
     trailDots(){ return (A.wf ? A.wf.crumbs.length : 0) + CDOTS.pts.length; },   trailCellsNow(){ return (A.wf ? A.wf.crumbs : []).map(m => cellAtWorld(m.position.x, m.position.z)); },   // (where the dots lie: test-act3-exit.js)
    funFarOut(id){ return funFarOut(ROOMS.find(r => r.id === id)); },   // (the glowing hint trail's dots on screen: test-playtest.js)
