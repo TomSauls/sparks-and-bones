@@ -2987,7 +2987,7 @@ function showCard(head, html){
   if (head !== 'What is this?' && head !== 'Grass') document.body.classList.remove('askOver');   // (round 30: only the What? card shows over Barold's talk)
   const quiz = html.includes('class="gq"'); w.dataset.hctx = A.on && /^Hint/.test(head) ? hintCtx() : '';
   feed('card', head + ': ' + html); $('#whyHead').textContent = ''; String(head).split(/(\d+)/).forEach((t, i) => { if (!t) return; if (i % 2){ const n = document.createElement('span'); n.className = 'num'; n.textContent = t; $('#whyHead').appendChild(n); } else $('#whyHead').appendChild(document.createTextNode(t)); });   /* (a card's number in the plain font: round 27, quick pass legs-run28h, s0048, the pixel font's "Hint 2" read as "Hint 8") */ $('#whyText').innerHTML = html; $('#whyOk').textContent = padMode ? 'Got it! (' + PN(padOK()) + ')' : locked ? 'Got it! (click)' : 'Got it!';
-  w.classList.toggle('quiz', quiz); w.classList.toggle('gcard', quiz); $('#whyX').hidden = !quiz; $('#whyOk').hidden = quiz || html.includes('class="pq"');   /* (the test machine's what-if: its answers ON / OFF are the buttons, no Got it! beside them: quick pass legs-run26h, s0028-s0029) */ w.hidden = false; w.scrollTop = 0;
+  w.classList.toggle('quiz', quiz); w.classList.toggle('gcard', quiz); $('#whyX').hidden = !quiz; $('#whyOk').hidden = quiz || html.includes('class="pq"');   /* (the test machine's what-if: its answers ON / OFF are the buttons, no Got it! beside them: quick pass legs-run26h, s0028-s0029) */ w.hidden = false; w.scrollTop = 0; nudgeNewer();
   { const watch = /^Watch me/.test(head); w.classList.toggle('watch', watch); let right = false;   // (to the side of the screen away from the thing to watch)
     if (watch && WATCH_AT){ const p = beatPos(WATCH_AT); if (p){ camera.updateMatrixWorld(); right = p.clone().project(camera).x < 0; } }
     w.classList.toggle('wr', right); }
@@ -3452,7 +3452,7 @@ const talkUp = () => A.on && (DLG.on || ($('#tut') && !$('#tut').hidden) || ($('
 function showToast(msg, warn, ms){ if (!TOAST_ARB.now && msg && A.on && TOAST_AMBIENT(msg) && (talkUp() || ((A.clock || 0) < TOAST_ARB.next && $('#toast').classList.contains('show')))){ SAID++; return; }
   if (!TOAST_ARB.now && msg && !toastAnswers() && (talkBusy() || (A.on && (A.clock || 0) < TOAST_ARB.next && $('#toast').classList.contains('show') && $('#toast').textContent !== msg))){ if (!TOAST_ARB.q.some(q => q[0] === msg)) TOAST_ARB.q.push([msg, warn, ms]); SAID++; return; }
   TOAST_ARB.shownAnswer = toastAnswers(); { const w = String(msg || '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length; TOAST_ARB.next = (A.clock || 0) + Math.min(TOAST_MAX, Math.max(3200, 1400 + String(msg || '').length*45)) + (w <= 10 ? 2000 : 4000); }
-  { const now = performance.now(), w = TOAST_HOLD - now; if (w > 0 && now - TOAST_INPUT > 150){ SAID++; setTimeout(() => showToast(msg, warn), w + 20); return; } } SAID++; TOAST_AT = performance.now(); feed('toast', msg); A.toastAt = A.clock || 0; A.toastN = (A.toastN || 0) + 1; A.toastChase = !!(A.on && A.thief && A.thief.phase !== 'hide' && !A.metBarold);
+  { const now = performance.now(), w = TOAST_HOLD - now; if (w > 0 && now - TOAST_INPUT > 150){ SAID++; setTimeout(() => showToast(msg, warn), w + 20); return; } } SAID++; nudgeNewer(); TOAST_AT = performance.now(); feed('toast', msg); A.toastAt = A.clock || 0; A.toastN = (A.toastN || 0) + 1; A.toastChase = !!(A.on && A.thief && A.thief.phase !== 'hide' && !A.metBarold);
   { const t0 = $('#toast'); if (t0 && t0.classList.contains('show') && t0.textContent === msg){ t0.classList.remove('show'); void t0.offsetWidth; } }   /* (round 15, leo-r14h s0034: the same words again looked like no answer: it pops up anew) */
   { const K = A.keepClear, el = $('#toast'); let top = false; if (K && performance.now() - K.at < 400 && L){ const v = cellPos(...K.cell); v.y = floorAt(...K.cell); camera.updateMatrixWorld(); v.project(camera); top = v.z < 1 && v.y < .1; } if (el) el.classList.toggle('top', top); }   /* (round 13, s0120: "Not touching!" covered the glowing square it named: then it goes up top) */
   TOAST_ARB.last = [msg, warn, ms]; itemCardHide(true); const t = $('#toast');   /* (one message at a time: a new toast puts the item card away; a novice's long Redstone Dust card hid "The lamp is ON!") */ { const m2 = /^([\s\S]*?)<br><small>([\s\S]*)<\/small>$/.exec(String(msg)); t.textContent = m2 ? m2[1] : msg; if (m2){ t.appendChild(document.createElement('br')); const sm = document.createElement('small'); sm.textContent = m2[2]; t.appendChild(sm); } }   /* (round 29: a toast's "<br><small>...</small>" tail, the hold words, as its own small line; never raw tags) */ t.classList.toggle('warn', !!warn); t.classList.toggle('loud', TOAST_LOUD.test(String(msg))); t.classList.add('show'); clearTimeout(toastT); { let left = ms || Math.min(TOAST_MAX, Math.max(3200, 1400 + String(msg).length*75)); const tick = () => { if (t.classList.contains('covered')) toastClear(); if (!toastUnseen(t) && !(A.on && A.act === APE_ACT && !$('#why').hidden && !$('#hud').hidden)) left -= 250;   /* (card-small round: a line waiting unseen for a clear place keeps its time, as the pop-up does: at 648x432 it ran out before it was ever seen) */ if (left <= 0) return hideToast(); toastT = setTimeout(tick, 250); }; toastT = setTimeout(tick, 250); } placeToast(); try { TF.sg = ''; TF.t = 1e9; toastFit(16); } catch (e) {} }   /* (picture guard, room09-solved-gate-store, 'toast / sign': a toast shown anew has no shift on it until the NEXT frame's fit: for that frame it sat at its natural height, on the wall sign. It is placed in the same call that shows it) */   // (wip/act2-forest round 7, forest-run7 s0095: in the forest a toast's time runs only while no card is up; ms: its own time)
@@ -3567,7 +3567,7 @@ function itemCard(i){   // a tapped hotbar picture: what it is and how it works 
   if (!c.hidden && c.dataset.i === String(i)){ itemCardHide(); return; }   // tapped again: away it goes
   c.dataset.i = i; c.innerHTML = `${imgHTML(ICONS[it.id], 'alt=""')}<div><div class="icName"></div><div class="icHow"></div></div>`;
   c.querySelector('.icName').textContent = it.name; c.querySelector('.icHow').textContent = itemHow(it);
-  c.hidden = false; feed('item', it.name + ': ' + itemHow(it)); $('#itemName').classList.remove('show');
+  c.hidden = false; nudgeNewer(); feed('item', it.name + ': ' + itemHow(it)); $('#itemName').classList.remove('show');
   c.style.cssText = ''; c.classList.toggle('hudYield', !itemCardFit(c, textRectsNow())); placeToast(); achFrameFit(); toastWaits(c);   // (placed before it is first drawn; a toast or pop-up it must cover makes way)
   clearTimeout(itemCard.t); itemCard.t = setTimeout(itemCardHide, 3500 + itemHow(it).split(' ').length*350);
 }
@@ -4288,14 +4288,20 @@ function updateTip(){
 // (first-tap round: a nudge is the answer to a tap that did nothing, and the strip can be off the screen: yielded on a short touch page or
 // under a world's words, not drawn at all on a phone or in a talk. Then the same words are said as a line (#toast, which is read out too).
 // Looked at when it is said and again after each HUD layout, which can put the strip away a moment later. Once a nudge)
-let nudgeOwed = false;
+// (owed-hint round: a hint still owed never takes a newer line's place. A toast, a talk line, a What-card or the item card that goes up after it
+// ends the debt: the hint was on the strip, and the newer line is the one showing and read out. A hint waiting on a held toast is checked again)
+let nudgeOwed = false, nudgeN = 0;
+function nudgeNewer(){ nudgeOwed = false; nudgeN++; }
 function tipSeen(){ const el = $('#tip'), s = el && el.querySelector('span'); if (!s || el.hidden || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false;
   const r = s.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2; return r.width > 2 && x > 0 && y > 0 && x < innerWidth && y < innerHeight && el.contains(document.elementFromPoint(x, y)); }
 function nudgeReach(){ if (!nudgeOwed || performance.now() >= nudgeUntil || $('#hud').hidden || tipSeen()) return; nudgeOwed = false;
   const t = $('#toast'); if (t.classList.contains('show') && !toastUnseen(t) && t.textContent === nudgeMsg.replace(/<[^>]+>/g, '')) return;   // (said as a line already: once is enough)
-  TOAST_ARB.now = true; try { showToast(nudgeMsg); } finally { TOAST_ARB.now = false; }
-  TF.said = t.textContent; TF.since = performance.now() - 3000; }   // (it answers a tap: with no clear height it takes a free spot now, not after 2.5 s unseen)
-function nudge(msg){ SAID++; nudgeMsg = msg; nudgeUntil = performance.now() + 3500; nudgeOwed = true; updateTip(); nudgeReach(); }
+  const msg = nudgeMsg, n = nudgeN, say = () => { if (n !== nudgeN) return;
+    const w = TOAST_HOLD - performance.now(); if (w > 0 && performance.now() - TOAST_INPUT > 150){ setTimeout(say, w + 20); return; }   // (a held line stays its time: waited for here, so a newer line can still end the hint)
+    TOAST_ARB.now = true; try { showToast(msg); } finally { TOAST_ARB.now = false; }
+    TF.said = t.textContent; TF.since = performance.now() - 3000; };   // (it answers a tap: with no clear height it takes a free spot now, not after 2.5 s unseen)
+  say(); }
+function nudge(msg){ SAID++; nudgeNewer(); nudgeMsg = msg; nudgeUntil = performance.now() + 3500; nudgeOwed = true; updateTip(); nudgeReach(); }
 function refreshViewUI(){
   terrainRoot.children.forEach(m => { if (m.userData.roof) m.visible = viewFP; });
   setTimeout(updateTip, 0);
@@ -20943,7 +20949,7 @@ function dlgEnd(){ if (DLG.on) DLG.endAt = A.clock || 0; { const el = $('#dlg');
 // stop talking NOW (menu, new act, walked out of a demo): no done step, the demo's levers go back, your view is yours again. all: drop the queue too
 function dlgCancel(all){ const u = DLG.on && DLG.undo; dlgEnd(); u && u(); whyFocus(null); if (all){ DLG.wait = []; A.whyAt = null; } else dlgNext(); }
 function dlgNext(){ const w = !DLG.on && DLG.wait.shift(); if (w) dlgStart(...w); }
-function dlgShow(){ const [who, text, hook] = DLG.q[DLG.i]; if (hook) hook(); DLG.shownAt = performance.now(); DLG.t = 0; DLG.age = 0; DLG.words = String(text).split(' '); DLG.shown = dlgSentEnd(DLG.words, 1); $('#dlgWho').textContent = who; $('#dlgTxt').textContent = DLG.words.slice(0, DLG.shown).join(' '); $('#dlgMore').hidden = true; { const w = $('#dlgWait'); if (w) w.hidden = true; } dlgNudge(false); bubblesClear(); $('#dlg').hidden = false; feed('say', who + ': ' + text); beatLine();
+function dlgShow(){ const [who, text, hook] = DLG.q[DLG.i]; if (hook) hook(); nudgeNewer(); DLG.shownAt = performance.now(); DLG.t = 0; DLG.age = 0; DLG.words = String(text).split(' '); DLG.shown = dlgSentEnd(DLG.words, 1); $('#dlgWho').textContent = who; $('#dlgTxt').textContent = DLG.words.slice(0, DLG.shown).join(' '); $('#dlgMore').hidden = true; { const w = $('#dlgWait'); if (w) w.hidden = true; } dlgNudge(false); bubblesClear(); $('#dlg').hidden = false; feed('say', who + ': ' + text); beatLine();
   if (who === GUIDE && A.monkey) A.monkey.userData.hop = 1; else if (A.captain && /Captain|Parrot/.test(who)) A.captain.userData.hop = 1; else if (A.hosts && A.hosts[who]) A.hosts[who].userData.hop = 1; if (/Parrot/.test(who)) sfx.ook(900); else sfx.click(); }
 // Skip mashing (Tom, 11 Oct: "Max is mashing the skip button on text again, slow him down slightly"): a line can't be moved on until
 // it has been up a moment, a little longer for a longer line (like the crash film's CRASH_MIN). Presses before then do nothing: they
