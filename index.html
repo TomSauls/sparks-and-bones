@@ -620,6 +620,7 @@ body:has(#touchPad:not([hidden])) #dlg{bottom:calc(274px + env(safe-area-inset-b
    between the stick and the jump button; the area title moves up out of its way */
 @media (orientation:landscape) and (max-height:500px){
   body.touchUI #dlg, body:has(#touchPad:not([hidden])) #dlg{bottom:calc(92px + env(safe-area-inset-bottom,0px));width:min(640px,calc(100vw - 364px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));font-size:18px;}
+  body.touchUI #toast, body:has(#touchPad:not([hidden])) #toast{max-width:calc(100vw - 364px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));}   /* (card-small round: a long line lay under the walk stick at 648x432) */
 }   /* (integration: 364 = twice the walk stick's 22 + 150 px (wip/touch) and a 10 px gap: the box sat over the stick at 844x390, test-playtest2) */
 body:has(#touchPad:not([hidden])) #toast{bottom:calc(274px + env(safe-area-inset-bottom,0px));}
 body.dlgOn #hud > #toast{bottom:auto;top:44%;}   /* a toast never lands on top of somebody talking */
@@ -3308,12 +3309,13 @@ function placeToastAt(){ const t = $('#toast'), w = $('#why'), d = $('#dlg'); if
     // (Lane G, leo-room12d s0001: the OR show came up INSIDE room 12, right over the plates and the ball: inside the room, in Act 1, it is a narrow card at the side)
     w.classList.toggle('gsSide', !!side); w.classList.toggle('gsL', side === 'L'); w.classList.toggle('gsIn', !!side && (A.act === 1 || A.act === APE_ACT) && !!GS.room && !!A.rt && A.rt.room === GS.room);
     { const gbx = $('#goalBox'), low = A.act === APE_ACT && side === 'L' && w.classList.contains('gsIn') && gbx && !gbx.hidden; w.style.top = low ? Math.round(gbx.getBoundingClientRect().bottom + 8) + 'px' : ''; } } catch (e) {}   // (on the left, in a forest test, it starts under the goal box, never over the room's title and goal: Lane K, 206)   // (Lane K, Act 2 legibility audit: the NOR / NAND / AND / XOR shows played over the room's lamp for the whole first 10 s in 201, 204, 206, 207: inside a forest test too, a narrow card on the side away from the lamp; the show itself is unchanged)
+  if (t.classList.contains('spot')){ if (!w.hidden) fitCard(); return; }   // (given a place of its own: toastFit holds it)
   const above = [w, d].filter(e => !e.hidden && getComputedStyle(e).display !== 'none'); if ($('#hud').hidden || !above.length){ t.style.bottom = t.style.top = ''; toastClear(); return; } if (!w.hidden) fitCard();
   t.style.bottom = Math.max(0, innerHeight - Math.min(...above.map(e => e.getBoundingClientRect().top)) + 8) + 'px'; t.style.top = 'auto'; toastClear(); }
 // a caption never lies over the goal, the hint strip, the chart or a card (quick pass legs-run26h, s0028-s0037: "No Redstone Lamp..." sat over
 // the goal strip and the chart, fixed there through turns and waits). Where it would, it goes smaller; if it still would, it waits under the
 // card (hidden) and its words are in the feed; it never covers them.
-function toastClear(){ const t = $('#toast'); if (!t) return; t.classList.remove('small', 'covered'); if (!t.classList.contains('show') || $('#hud').hidden) return;
+function toastClear(){ const t = $('#toast'); if (!t || t.classList.contains('spot')) return; t.classList.remove('small', 'covered'); if (!t.classList.contains('show') || $('#hud').hidden) return;
   const hits = () => { const r = t.getBoundingClientRect(); return ['#goalBox', '#hintStrip', '#card', '#why', '#dlg', '#itemCard'].some(q => { const e = $(q); if (!e || e.hidden || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden') return false; const o = e.getBoundingClientRect(); return o.width > 0 && o.height > 0 && r.left < o.right - 2 && r.right > o.left + 2 && r.top < o.bottom - 2 && r.bottom > o.top + 2; }); };
   if (!hits()) return; if (!t.classList.contains('loud')){ t.classList.add('small'); if (!hits()) return; }
   const hbr = barHome(), low = hbr ? innerHeight - hbr.top + 8 : 0, was = t.style.bottom, wasT = t.style.top;
@@ -3448,14 +3450,15 @@ function showToast(msg, warn, ms){ if (!TOAST_ARB.now && msg && A.on && TOAST_AM
   { const now = performance.now(), w = TOAST_HOLD - now; if (w > 0 && now - TOAST_INPUT > 150){ SAID++; setTimeout(() => showToast(msg, warn), w + 20); return; } } SAID++; TOAST_AT = performance.now(); feed('toast', msg); A.toastAt = A.clock || 0; A.toastN = (A.toastN || 0) + 1; A.toastChase = !!(A.on && A.thief && A.thief.phase !== 'hide' && !A.metBarold);
   { const t0 = $('#toast'); if (t0 && t0.classList.contains('show') && t0.textContent === msg){ t0.classList.remove('show'); void t0.offsetWidth; } }   /* (round 15, leo-r14h s0034: the same words again looked like no answer: it pops up anew) */
   { const K = A.keepClear, el = $('#toast'); let top = false; if (K && performance.now() - K.at < 400 && L){ const v = cellPos(...K.cell); v.y = floorAt(...K.cell); camera.updateMatrixWorld(); v.project(camera); top = v.z < 1 && v.y < .1; } if (el) el.classList.toggle('top', top); }   /* (round 13, s0120: "Not touching!" covered the glowing square it named: then it goes up top) */
-  itemCardHide(); const t = $('#toast');   /* (one message at a time: a new toast puts the item card away; a novice's long Redstone Dust card hid "The lamp is ON!") */ { const m2 = /^([\s\S]*?)<br><small>([\s\S]*)<\/small>$/.exec(String(msg)); t.textContent = m2 ? m2[1] : msg; if (m2){ t.appendChild(document.createElement('br')); const sm = document.createElement('small'); sm.textContent = m2[2]; t.appendChild(sm); } }   /* (round 29: a toast's "<br><small>...</small>" tail, the hold words, as its own small line; never raw tags) */ t.classList.toggle('warn', !!warn); t.classList.toggle('loud', TOAST_LOUD.test(String(msg))); t.classList.add('show'); clearTimeout(toastT); { let left = ms || Math.min(TOAST_MAX, Math.max(3200, 1400 + String(msg).length*75)); const tick = () => { if (!(A.on && A.act === APE_ACT && !$('#why').hidden && !$('#hud').hidden)) left -= 250; if (left <= 0) return hideToast(); toastT = setTimeout(tick, 250); }; toastT = setTimeout(tick, 250); } placeToast(); try { TF.sg = ''; TF.t = 1e9; toastFit(16); } catch (e) {} }   /* (picture guard, room09-solved-gate-store, 'toast / sign': a toast shown anew has no shift on it until the NEXT frame's fit: for that frame it sat at its natural height, on the wall sign. It is placed in the same call that shows it) */   // (wip/act2-forest round 7, forest-run7 s0095: in the forest a toast's time runs only while no card is up; ms: its own time)
+  TOAST_ARB.last = [msg, warn, ms]; itemCardHide(true); const t = $('#toast');   /* (one message at a time: a new toast puts the item card away; a novice's long Redstone Dust card hid "The lamp is ON!") */ { const m2 = /^([\s\S]*?)<br><small>([\s\S]*)<\/small>$/.exec(String(msg)); t.textContent = m2 ? m2[1] : msg; if (m2){ t.appendChild(document.createElement('br')); const sm = document.createElement('small'); sm.textContent = m2[2]; t.appendChild(sm); } }   /* (round 29: a toast's "<br><small>...</small>" tail, the hold words, as its own small line; never raw tags) */ t.classList.toggle('warn', !!warn); t.classList.toggle('loud', TOAST_LOUD.test(String(msg))); t.classList.add('show'); clearTimeout(toastT); { let left = ms || Math.min(TOAST_MAX, Math.max(3200, 1400 + String(msg).length*75)); const tick = () => { if (t.classList.contains('covered')) toastClear(); if (!toastUnseen(t) && !(A.on && A.act === APE_ACT && !$('#why').hidden && !$('#hud').hidden)) left -= 250;   /* (card-small round: a line waiting unseen for a clear place keeps its time, as the pop-up does: at 648x432 it ran out before it was ever seen) */ if (left <= 0) return hideToast(); toastT = setTimeout(tick, 250); }; toastT = setTimeout(tick, 250); } placeToast(); try { TF.sg = ''; TF.t = 1e9; toastFit(16); } catch (e) {} }   /* (picture guard, room09-solved-gate-store, 'toast / sign': a toast shown anew has no shift on it until the NEXT frame's fit: for that frame it sat at its natural height, on the wall sign. It is placed in the same call that shows it) */   // (wip/act2-forest round 7, forest-run7 s0095: in the forest a toast's time runs only while no card is up; ms: its own time)
 const TOAST_LOUD = /^(Lost it\? Stand still: the monkey comes back\.|Too thick! Stand still: the monkey comes back\.)$/;   // (Lane L, leo-o7 s0016: "small, faint": the chase's own call to look and listen is big, on gold, and never shrinks)
 const TOAST_MAX = 8000;   // (a caption always fades: legs-run26h, s0031-s0036, a 190-letter one stayed 15 s and came back on every click)
 function hideToast(){ TOAST_HOLD = 0; $('#toast').classList.remove('show'); }
+const toastUnseen = t => t.classList.contains('waitClear') || t.classList.contains('covered');
 // your next go puts away a line that's been up a while (round 30, quick pass legs-run31h, s0042-s0044: "That square has dust on it..." stayed
 // up over the torch he put down next, and went only when he waited). A held line, and one said just now, stay
 var TOAST_AT = 0;
-function toastStale(){ const t = $('#toast'), now = performance.now(); if (t && t.classList.contains('show') && now - TOAST_AT > 600 && now >= TOAST_HOLD) t.classList.remove('show'); }
+function toastStale(){ const t = $('#toast'), now = performance.now(); if (t && t.classList.contains('show') && !toastUnseen(t) && now - TOAST_AT > 600 && now >= TOAST_HOLD) t.classList.remove('show'); }
 // (opening fix round 22, leo-r21h s0024-s0026: "Caught it! ...wriggled free" stayed up for several actions after the monkey had gone on): a
 // box said in the chase goes at your next action (a key, a tap, a drag), not after its few seconds
 ['keydown', 'pointerdown'].forEach(ev => addEventListener(ev, e => { if (e.repeat || !A.toastChase) return; const t = $('#toast');
@@ -3463,6 +3466,34 @@ function toastStale(){ const t = $('#toast'), now = performance.now(); if (t && 
 // a tap on a words box (a toast, the far speaker's line) is for the box: the toast goes, and nothing reaches the world under it, nor a fast
 // second tap (Novice opening run 7, s0047: "I was clicking the WORDS, not the floor"; wip/finale round 8 does the same game-wide)
 ['#toast', '#offLine'].forEach(q => { const el = document.querySelector(q); if (el) el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); if (q === '#toast') hideToast(); TAPQ.until = performance.now() + 350; A.boxTaps = (A.boxTaps || 0) + 1; }); });
+
+// A tap that was on its way to a words box must not build (tap-toast round). These boxes can go, or jump, on their own: a new toast puts the
+// item card away, a timer ends it, the layout folds it off a sign. A finger aimed a moment ago then met the floor under it and put a part
+// down. The press is judged against what was on screen when he aimed (as for the talk box that moves or has gone: dl._moved, DLG.gone): such a
+// press is LATE, and the ONE thing a late tap may not do is put a part down, break one or pick one up. The tap itself goes on to the world like
+// any other: whatever the game's pick finds under it (anything that answers a click) answers. The game asks `lateTap()` in the few functions
+// that put a part down or take one away, never where a click is sorted out, so nothing clickable needs naming here. What HIS OWN press, key or
+// turn of the view put away leaves nothing behind. A new box whose tap only puts it away belongs in TAP_BOXES (test-tap-toast.js checks)
+const TAP_BOXES = ['itemCard', 'toast', 'offLine', 'achToast'], TAP_GRACE_MS = 700, BOXW = {seen:{}, gone:{}, his:false, view:''}, LATE = {id:null, on:false};   // (id: the late press; on: its tap is being acted on)
+function lateTap(){ return LATE.on; }
+function tapAct(e, x, y, how){ LATE.on = e.pointerId === LATE.id; try { act(x, y, 'use', how); } finally { LATE.on = false; } }
+function tapBoxRect(id){ const e = document.getElementById(id); if (!e || e.hidden || ((id === 'toast' || id === 'achToast') && !e.classList.contains('show'))) return null;
+  const r = e.getBoundingClientRect(); if (r.width < 2) return null; const cs = getComputedStyle(e); return cs.visibility === 'hidden' || (id !== 'offLine' && cs.pointerEvents === 'none') ? null : r; }   // (#offLine lets the press through and act() refuses it by its place)
+// (the view turned or moved: what jumped or folded then, and the off-screen speaker's strip, followed HIS look, as test-big-button found: the
+// strip went as he faced the speaker, and his click on the red button under its old place was dropped. A box that was really ended still counts)
+const tapBoxEnded = id => { const e = document.getElementById(id); return id !== 'offLine' && (!e || e.hidden || ((id === 'toast' || id === 'achToast') && !e.classList.contains('show'))); };
+function boxesWatch(){ const now = performance.now(), view = [P.x, P.z, P.yaw, P.pitch, cam.theta, cam.phi, cam.r].map(v => v.toFixed(2)).join(), turned = view !== BOXW.view; BOXW.view = view;
+  for (const id of TAP_BOXES){ const p = BOXW.seen[id], r = tapBoxRect(id);
+    if (p && !BOXW.his && (turned ? !r && tapBoxEnded(id) : !r || Math.abs(r.left + r.right - p.left - p.right) > 48 || Math.abs(r.top + r.bottom - p.top - p.bottom) > 48)) BOXW.gone[id] = {q:p, at:now};   // (jumped: its middle moved more than 24 px)
+    BOXW.seen[id] = r; }
+  BOXW.his = false; }
+addEventListener('pointerdown', e => { boxesWatch(); BOXW.his = true; LATE.id = null; if (document.pointerLockElement) return;   // (a grabbed mouse aims with the crosshair, at no box)
+  const hit = e.target.closest && e.target.closest(TAP_BOXES.map(k => '#' + k).join()); if (e.target !== canvas && !hit) return;   // (a button or a slot under the finger is what he pressed)
+  const now = performance.now(), id = TAP_BOXES.find(k => { const g = BOXW.gone[k]; return g && now - g.at < TAP_GRACE_MS && !(hit && hit.id === k) && e.clientX >= g.q.left && e.clientX <= g.q.right && e.clientY >= g.q.top && e.clientY <= g.q.bottom; });
+  if (!id) return; A.lateTaps = (A.lateTaps || 0) + 1;
+  if (!hit){ LATE.id = e.pointerId; return; }
+  TAPQ.until = now + 350; e.stopPropagation(); e.preventDefault(); }, true);   // (another box came up there, the new toast: it was not aimed at, it stays to be read)
+['pointerup', 'keydown'].forEach(k => addEventListener(k, e => { if (!e.repeat) BOXW.his = true; }, true));
 
 let sel = 1;
 const hotbar = $('#hotbar');
@@ -3526,6 +3557,7 @@ function itemCard(i){   // a tapped hotbar picture: what it is and how it works 
   c.dataset.i = i; c.innerHTML = `${imgHTML(ICONS[it.id], 'alt=""')}<div><div class="icName"></div><div class="icHow"></div></div>`;
   c.querySelector('.icName').textContent = it.name; c.querySelector('.icHow').textContent = itemHow(it);
   c.hidden = false; feed('item', it.name + ': ' + itemHow(it)); $('#itemName').classList.remove('show');
+  c.style.cssText = ''; c.classList.toggle('hudYield', !itemCardFit(c, textRectsNow())); placeToast(); achFrameFit(); toastWaits(c);   // (placed before it is first drawn; a toast or pop-up it must cover makes way)
   clearTimeout(itemCard.t); itemCard.t = setTimeout(itemCardHide, 3500 + itemHow(it).split(' ').length*350);
 }
 // the bar's resting line under the part in your hand: its name, and for a part with a facing which way it faces; with the first dust's
@@ -3534,7 +3566,57 @@ function barRest(){ const n = $('#itemName'), it = ITEMS[sel]; if (!n || !it || 
   const fr = A.firstDust && it.id === 'dust' ? FIRST_DUST_BAR() : againTip(it.id) || FACE_HOLD[it.id]; if (fr) n.innerHTML = `${it.name}<small>${fr}</small>`; else n.textContent = it.name; }
 const FIRST_DUST_BAR = () => (padMode ? 'Press ' + PN(PB.use) + ' on' : lastTouch ? 'Tap' : 'Click') + ' the MINT green shape to put it down.';   // (PASTED, script-pass 17 46c2200, forest fix round 26: the bar's line under the dust while the first dust's ghost waits)
 const ROOM_OWN_PART_SAY = name => `This room has its own ${name}: the one flashing. Use that one!`;   // (PLACEHOLDER, script session: roomOwnPart) a locked part the room already has one of
-function itemCardHide(){ const c = $('#itemCard'); if (c) c.hidden = true; clearTimeout(itemCard.t); }
+function itemCardHide(byToast){ const c = $('#itemCard'), held = c && c._held; if (c){ c.hidden = true; c._held = null; } clearTimeout(itemCard.t); if (held) toastAgain(held, byToast); }
+// A LINE HE MAY NOT HAVE READ IS NEVER LOST TO THE CARD (card-small round). A new line puts the card away (showToast). A card asked for over an
+// old line takes a place beside it; where there is none (648x432) the line WAITS, as the pop-up does, and is said again, whole, when the card
+// goes: the same queue as a line that waits for Barold (TOAST_ARB). Looked at when the card is placed and with the HUD layout
+function toastWaits(c){ const t = $('#toast'); if (!c || c.hidden || c.classList.contains('hudYield') || !t.classList.contains('show') || !c.getClientRects().length || !TOAST_ARB.last) return;
+  const a = c.getBoundingClientRect(), b = t.getBoundingClientRect(), on = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+  if (!on && !t.classList.contains('covered') && !t.classList.contains('waitClear')) return;
+  c._held = TOAST_ARB.last; t.classList.remove('show', 'covered', 'waitClear'); }
+function toastAgain(held, byToast){
+  if (A.on){ if (!TOAST_ARB.q.some(q => q[0] === held[0])) TOAST_ARB.q.unshift(held); if (!byToast) TOAST_ARB.next = A.clock || 0; return; }
+  const say = () => { if ($('#toast').classList.contains('show')) setTimeout(say, 500); else showToast(...held); }; setTimeout(say, 0); }   // (no queue runs outside the adventure)
+// The free place for a words box, nearest the style sheet's own: clear of obs (panels), and of words (the world's) when it can be. Puts it
+// there (fits), or leaves it and says the best place under a word (under: null when the panels leave none). Narrower or wider only if it must be
+const putSpot = (el, q) => { el.style.cssText = `left:${q.left}px;top:${q.top}px;bottom:auto;right:auto;transform:none;translate:none;margin:0;box-sizing:border-box;width:${q.width}px;max-width:none`; };
+function freeSpot(el, obs, words, anyAim){
+  const W = innerWidth, H = innerHeight, on = q => q.left >= 2 && q.top >= 2 && q.right <= W - 2 && q.bottom <= H - 2, off = (q, o, m) => Math.min(q.right, o.right) - Math.max(q.left, o.left) <= m || Math.min(q.bottom, o.bottom) - Math.max(q.top, o.top) <= m;
+  const free = q => on(q) && obs.every(o => off(q, o, -3)), clear = q => free(q) && words.every(o => off(q, o, o.mid ? 0 : 8));
+  el.style.cssText = ''; const home = el.getBoundingClientRect(); if (clear(home)) return {fits:true, home};
+  // A box that moves never takes the aim point (the middle of the view) unless its own place did: CAUSE (test-room511): the item card left a
+  // wall's words for the middle, and his click on the square went to the card. Where only the middle is free, it is under: the card folds
+  const mid = {left:W/2 - 24, top:H/2 - 24, right:W/2 + 24, bottom:H/2 + 24, mid:true}; const aim = !anyAim && on(home) && off(home, mid, 0), plain = words; if (aim) words = words.concat(mid);
+  const hx = (home.left + home.right)/2, hy = (home.top + home.bottom)/2, all = obs.concat(words); let under = null;
+  const widths = []; for (let w = home.width; w > 204; w -= 12) widths.push(w); widths.push(204, ...[440, 520].filter(w => w <= W - 16));   // (narrower first; wider, so lower, fits a short gap under Barold's strip)
+  for (const w of widths){ if (w > W - 16) continue;
+    putSpot(el, {left:0, top:0, width:w}); const h = el.offsetHeight; let best = null, bd = 1e9, spare = null, sd = 1e9;
+    const xs = [hx - w/2, 8, W - w - 8], ys = [home.bottom - h, H - h - 8, 8]; for (const o of all){ xs.push(o.right + 4, o.left - w - 4); ys.push(o.bottom + 4, o.top - h - 4); }
+    for (const x of xs) for (const y of ys){ const q = {left:x, top:y, right:x + w, bottom:y + h, width:w}, d = Math.hypot(x + w/2 - hx, y + h/2 - hy);
+      if ((d >= bd && d >= sd) || !free(q)) continue; if (d < bd && clear(q)){ best = q; bd = d; } if (d < sd){ spare = q; sd = d; } }
+    if (best){ putSpot(el, best); return {fits:true, home}; }
+    under = under || spare; }
+  el.style.cssText = '';
+  // (its own place was no place anyway, off the screen or a panel on it: with nowhere off the aim it takes the middle, it must be read and tapped)
+  if (aim && !obs.every(o => off(home, o, -3))) return freeSpot(el, obs, plain, true);
+  return {fits:false, home, under}; }
+// WHERE THE ITEM CARD STANDS. CAUSE (card-small round): its place was a fixed height above the bottom (150 px; 274 px over the thumb stick),
+// right on a tall page only: at 648x432 it stood off the top of a touch screen, and on the table card, where the layout folded it away.
+// NOW: the style sheet's place while that is wholly on screen and on nothing; else the free place nearest to it (narrower or wider only if it must be),
+// clear of every panel (MARK_PANELS) and of the world's words. false: no such place, the layout folds it (rule 6b). Looked at when it comes up
+// and with the HUD layout; it keeps the place it has while that stays clear
+function itemCardFit(c, texts, overNews){
+  if (c.hidden || !c.getClientRects().length) return true;
+  const W = innerWidth, H = innerHeight, obs = panelRects(MARK_PANELS.filter(id => id !== 'itemCard' && id !== 'beatArrow' && id !== 'hand' && !(overNews && (id === 'toast' || id === 'achToast'))));   // (the arrow and the picture in hand move for it)
+  const on = q => q.left >= 2 && q.top >= 2 && q.right <= W - 2 && q.bottom <= H - 2, off = (q, o, m) => Math.min(q.right, o.right) - Math.max(q.left, o.left) <= m || Math.min(q.bottom, o.bottom) - Math.max(q.top, o.top) <= m;
+  const words = texts.map(q => ({left:q.l, top:q.t, right:q.r, bottom:q.b})), free = q => on(q) && obs.every(o => off(q, o, -3)), clear = q => free(q) && words.every(o => off(q, o, 8));
+  if (clear(c.getBoundingClientRect())) return true;
+  const spot = freeSpot(c, obs, words); if (spot.fits) return true; const {home, under} = spot, put = q => putSpot(c, q);
+  // (no room beside an old toast or a pop-up: the card he has just asked for is the newer message and they make way, as for any box on them:
+  // toastClear shrinks, lowers or hides the line, achPlace moves the pop-up or has it wait unseen, its time stopped)
+  if (!under && !overNews && ($('#toast').classList.contains('show') || $('#achToast.show'))){ const fits = itemCardFit(c, texts, true); placeToast(); achFrameFit(); return fits; }
+  // (words under every free place: it takes a free one and folds; no free place at all: at least on the screen)
+  c.style.cssText = ''; put(under || {left:Math.max(8, Math.min(W - 8 - home.width, home.left)), top:Math.max(8, Math.min(H - 8 - home.height, home.top)), width:home.width}); return false; }
 // (the class fix, 1 Dec, x219c-beeline1 / x219d-impatient4: the piece a room hands him is put FIRST on the bar (slot 1), in his hand, and
 // its name stays over the hand for a few seconds: the Repeater's picture read as a pickaxe, and he pressed 1 for the dust)
 function handOff(t){ const k = ITEMS.findIndex(i => i.id === t); if (k < 0) return false; HB_FIRST = t; refreshHotbar(); if (!visibleSlots().includes(k)) return false; select(k);
@@ -4303,7 +4385,7 @@ const onWorld = (x, y) => { const el = document.elementFromPoint(x, y); return !
 // toast is the toast's own, as the finale's round 8 and the jungle's run 7 say: it never reaches the world)
 function endPtr(e){
   if (STK.id === e.pointerId && STK.owner === canvas){ stickEnd(e); return; }
-  if (inFP() && (locked || lockGrab) && lockDown && e.type === 'pointerup'){ lockDown = false; clearTimeout(holdTimer); const gp = lockGrab; lockGrab = null; if (lockQuiet) return; const [cx,cy] = gp || centre(); act(cx, cy, 'use', gp ? 'free' : undefined); return; }
+  if (inFP() && (locked || lockGrab) && lockDown && e.type === 'pointerup'){ lockDown = false; clearTimeout(holdTimer); const gp = lockGrab; lockGrab = null; if (lockQuiet) return; const [cx,cy] = gp || centre(); tapAct(e, cx, cy, gp ? 'free' : undefined); return; }
   if (!ptrs.has(e.pointerId)) return;
   clearTimeout(holdTimer); holdRing(false);
   // (a LATE lift: under load the page answered a 40 ms tap after the hold's time, so the tap became a hold on bare floor and the dust was
@@ -4313,7 +4395,7 @@ function endPtr(e){
   const wasTap = gest && !gest.moved && !gest.multi && (!gest.held || lateTap) && !gest.quiet && ptrs.size === 1 && e.type === 'pointerup';
   if (gest && gest.moved) A.lookDragEnd = performance.now();   // (the bar's hover names wait: a drag that ends over a slot is a look, not a hover)
   ptrs.delete(e.pointerId);
-  if (wasTap && (!gest.w0 || onWorld(e.clientX, e.clientY))){ toastTapped(e.clientX, e.clientY); act(e.clientX, e.clientY, 'use', 'free'); }   // (a free mouse pointer or a finger: the piece goes on the face you clicked, never a guess: Novice run 4)
+  if (wasTap && (!gest.w0 || onWorld(e.clientX, e.clientY))){ if (e.pointerId !== LATE.id) toastTapped(e.clientX, e.clientY); tapAct(e, e.clientX, e.clientY, 'free'); }   // (a free mouse pointer or a finger: the piece goes on the face you clicked, never a guess: Novice run 4)
   if (ptrs.size === 0) gest = null;
   else if (gest){ gest.pinch = ptrs.size >= 2 ? pinchInfo() : null; const p = [...ptrs.values()][0]; gest.lx = p.x; gest.ly = p.y; }
 }
@@ -4640,6 +4722,7 @@ const APE_TORCH_TAP = 'That\'s the TORCH, not a lever. Power going INTO its bloc
 const APE_WILD_SAY = 'Parts only go down inside a TEST. Look for its WHITE-GREEN lantern.', APE_DOTS_SAY = 'Follow the glowing dots on the ground. They go to the next test.';   // (APE_DOTS_SAY: the Hint's own words, said by a click on a lit test lantern, which lays the dots: forest fix round 24, forest-run24h steps 16-17 "did nothing")
 const APE_CHAR_SAY = () => 'Hello! Stuck? ' + (padMode ? 'Press ' + PN(PB.hint) : (lastTouch ? 'Tap' : 'Click') + ' the HINT lightbulb') + '.';   // (script-pass 17, b80e32d, pasted in forest fix round 25: a function, so the control is read at click time. A click on someone in the forest gets a reply, forest-run24h s0022, s0025)   // (script-pass c84ec64: a part clicked onto the forest floor, fix round 20)
 function place(item, x, y, clicked, turn){   // (turn: the way a caller will have it face, set before anything judges it)
+  if (lateTap()) return false;
   { const r = A.on && A.rt && A.rt.room, gh = r && r.onGhost && item === 'torch' && clicked && SOLID.has(clicked.t) && !A.solved.has(r.id) && L && L.ghosts.find(g => g.keep && g.t === 'torch' && g.attach >= 0 && g.x + DIRS[g.attach][0] === clicked.x && g.y + DIRS[g.attach][1] === clicked.y && !at(g.x, g.y));
     // (r.onGhost, r222E-wobbly3 s0040-s0044: the torch's green shape hung on the block's far face; every click on the block's near face
     // was refused, "Nothing placed". Holding a torch, a click on ANY face of the block its green shape hangs on puts it on the shape)
@@ -4779,6 +4862,7 @@ function cutsWay(x, y){ const free = (cx, cy) => passableCell(cx, cy) && !(at(cx
   const seen = new Set([nb4[0] + '']), q = [nb4[0]]; while (q.length){ const [cx, cy] = q.pop(); ring.forEach(c => { if (!seen.has(c + '') && Math.abs(c[0] - cx) + Math.abs(c[1] - cy) === 1){ seen.add(c + ''); q.push(c); } }); }
   return nb4.some(c => !seen.has(c + '')); }
 function breakCell(c){
+  if (lateTap()) return;
   if (c.locked){ sfx.nope(); if (performance.now() - (A.lockedSaidAt || 0) > 4000){ A.lockedSaidAt = performance.now(); showToast(lockKind(c) && !(A.rt && A.rt.room && A.rt.room.check === 'grad') ? 'That piece has a gold edge: it\'s part of the room, so you can\'t pick it up.' : 'That piece is part of the room, so you can\'t pick it up.'); } return; }   // (with the sound off, the nope needs words)
   if (coopLock(c)) return;
   // the side door's glove step: the piece he picks up is the GAP he filled (Novice run 4, s0064: the words just went back to "Fill the GAP")
@@ -5304,7 +5388,7 @@ function actOnce(cx, cy, mode, how){
   if ((SPLIT.on || SPLIT.pending) && mode === 'use' && splitTap(cx, cy)) return;   // (room 9's split beat: the tap is for Barold's question, never a piece put down)
   if (!L) return; if (!lookSeen){ lookSeen = true; setTimeout(updateTip, 0); }
   if (A.on && A.chase && chaseTap()) return;   // the Big Wheel chase: one press grabs her; taps mean "run" (wip/bigwheel)
-  if ($('#toast').classList.contains('show') && (A.clock || 0) - (A.toastAt || 0) > 600) hideToast();   // (round 7, s0075-s0077: "Not touching!" stayed up over the glowing squares)
+  if ($('#toast').classList.contains('show') && !toastUnseen($('#toast')) && (A.clock || 0) - (A.toastAt || 0) > 600) hideToast();   // (round 7, s0075-s0077: "Not touching!" stayed up over the glowing squares)
   if (!DLG.on && ($('#toast') || {}).textContent === TALK_CLOSED) hideToast();   // (forest fix round 25, forest-run25h s0030-s0032: "Talk closed..." sat on for three clicks; it goes with the next one)
   { const q = DLG.gone; if (!DLG.on && q && mode === 'use' && A.on && A.act === APE_ACT /* (integration: the forest's rule, in the forest; elsewhere touch's tap guard and the Legs' clicks: test-touch's short tap) */ && performance.now() - q.at < (A.rt && A.rt.room ? 1500 : 6000) && cx >= q.l - 8 && cx <= q.r + 8 && cy >= q.t - 8 && cy <= q.b + 8){ DLG.gone = null; return; } }   // a tap meant for a talk box that has just gone: nothing (forest fix round 13, forest-run13h s0064: it put dust down; round 14, forest-run14h s0023: outside a test, 6 s)
   if (DLG.on && !dlgThrough()){ if (A.on && A.act === APE_ACT && mode === 'use' && !CINE.on && !A.apeCine && dlgFinish()){ const lv = inFP() ? leverOnRay(cx, cy, pick(cx, cy)) : null; if (lv && interact(lv)){ syncVisuals(); return; } if (inFP() && !DLG.on && !asking && ghostClickThrough(cx, cy)) return; tapQuiet(); if (!DLG.on) showToast(TALK_CLOSED, false, 2600); return; } dlgAdvance(); if (!DLG.on) tapQuiet(); return; }   // (forest fix round 11: in the forest a click on the world finishes the talk)   // (a click ON a lever while someone talks: the talk ends AND the lever flips, forest-run18h s0036; fix round 18)
@@ -5415,7 +5499,7 @@ function actOnce(cx, cy, mode, how){
   if (mode === 'use' && A.on && item !== 'dust' && !(A.rt && A.rt.room && A.rt.room.inWorld) && switchNear(h, clickRay(cx, cy))){ syncVisuals(); return; }   // (the floor right by a lever: see above)   // (not in the Landing Legs, as above: round 32, quick pass legs-run33h s0043, his block aimed at the floor tile in front of TEST 1, its "1", flipped TEST 1 with no word. In the Legs a click on the floor places, since round 24)
   if (mode === 'break'){ if (A.on && S.mode === 'adventure' && A.act === APE_ACT && !(A.rt && A.rt.room)){ showToast(APE_WILD_SAY); return; }   // (forest fix round 24, forest-run24h step 10: "Click to place" outside a test, then "Parts only go down inside a TEST": it isn't offered there)
     nudge(padMode ? PN(PB.use) + ' to place' : lastTouch ? 'Tap to place' : 'Click to place'); return; }
-  { const tt0 = ($('#toast') || {}).textContent; if (!placeSay(item, h.x, h.y, null) && A.on && S.mode === 'adventure' && A.act === APE_ACT && !at(h.x, h.y) && ($('#toast') || {}).textContent === tt0) nudge(placeMissWords(cx, cy)); }   // (the forest's words for a miss, when nothing else said why)
+  { const tt0 = ($('#toast') || {}).textContent; if (!placeSay(item, h.x, h.y, null) && !lateTap() && A.on && S.mode === 'adventure' && A.act === APE_ACT && !at(h.x, h.y) && ($('#toast') || {}).textContent === tt0) nudge(placeMissWords(cx, cy)); }   // (the forest's words for a miss, when nothing else said why)
 }
 // a placement that didn't happen always says why (Novice run 10, b-s0010 / s0013 / s0018: a lamp would not go down three times at the
 // bench, and nothing said why). place() says most reasons itself; anything it refused without a word gets one here
@@ -5475,6 +5559,7 @@ function bayWireRepeater(c, look){ const r = A.rt && A.rt.room;   // (look: only
   BAY_REP.log.push({room:r.id, x:c.x, y:c.y, dir:nc ? nc.dir : -1, back, at:A.clock || 0}); if (BAY_REP.log.length > 10) BAY_REP.log.shift();
   S.gridDirty = true; return true; }
 function placeSay(item, x, y, clicked, turn){
+  if (lateTap()) return false;   // (and not a word: he was not building)
   if (legsPadRefuse(item, x, y) || legsFootRefuse(item, x, y)) return false;
   if (item === 'dust'){ const o = frontBend(x, y); if (o && !at(x, y)){ const ok = place(item, x, y, clicked, turn); if (ok){ sfx.nope(); const mk = pastShowMark([x, y]); baroldHelp(pastOnce(A.rt, (mk ? PAST_RED_SAY : PAST_SAY)(o.t), A.rt && A.rt.room), 9000); } return ok; } }   // (round 31: a leg's foot square, see THE GIANT LEGS' FEET)   // (round 30: a torch on the Legs' blue square, see THE BLUE SQUARE)
   const n0 = SAID; if (place(item, x, y, clicked, turn)){ if (SAID === n0) legsOffPad(item, x, y); return true; }
@@ -6995,7 +7080,7 @@ function frame(now){
   if (!reduceMotion) clouds.forEach((c,i) => { c.position.x += dt*0.0006*(1+i*.2); if (c.position.x > 45) c.position.x = -45; });
   roomDecorFrame();
   if (A.shotCam) cineCamera(...A.shotCam);   // (screenshots and layout checks: a fixed camera, window.__game.shotCam)
-  tagsFrame();
+  tagsFrame(); boxesWatch();
   BUBBLES.forEach(b => { if (b.parent) bubbleKeep(b); });   // (again just before drawing: the speaker hops and walks after bubblesFrame, so its bubble is placed where it really is: novice9-room9)
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -21405,16 +21490,19 @@ function ghostRects(){ const out = []; if (!L || !L.ghosts || !inFP()) return ou
 function nextShapeRects(){ let N; try { N = NEXT_POINT; } catch (e) { return []; } const g = N.g; if (!g || !N.mesh || !N.mesh.visible || !inFP()) return []; camera.updateMatrixWorld(); const cr = canvas.getBoundingClientRect(), c = cellPos(g.x, g.y), fy = floorAt(g.x, g.y), pts = [];
   for (const dx of [-.5, .5]) for (const dz of [-.5, .5]) for (const dy of [0, 1]) pts.push([c.x + dx, fy + dy, c.z + dz]);
   const q = screenBox(pts, cr); return q && q.r > 0 && q.b > 0 && q.l < innerWidth && q.t < innerHeight ? [Object.assign(q, {id:'next'})] : []; }
+const toastPanels = () => panelRects(MARK_PANELS.filter(id => id !== 'toast' && id !== 'beatArrow'));
 function toastFit(dt){ const t = $('#toast'); if (!t || typeof getComputedStyle !== 'function') return;
+  if (TF.spot && (!t.classList.contains('show') || !A.on || TF.spot !== t.textContent)){ TF.spot = null; t.style.cssText = ''; t.classList.remove('spot'); }
   if (!t.classList.contains('show') || !A.on){ if (TF.dy){ TF.dy = 0; t.style.translate = ''; } t.classList.remove('waitClear', 'overWorld', 'tight'); TF.sg = ''; return; }
   // (it looks again at once when its words, or Barold's off-screen strip (its words, place or being up), have changed: the 0.1 s wait is on the
   // GAME's clock, which a slow frame holds back, so under load a toast could sit on a strip for many frames: test-picture-guard, coordinator rr4;
   // and when the VIEW has moved a degree or a step: the signs it keeps off move with it, a toast placed against where a sign WAS sat on it, room 9 'solved, gate store': toast / sign)
   { const ol = OFFL && !OFFL.hidden ? OFFL.style.bottom + '|' + OFFL.style.maxWidth + '|' + OFFL.dataset.text : '', sg = t.textContent + '|' + ol + '|' + Math.round(P.yaw*40) + ',' + Math.round(P.pitch*40) + ',' + Math.round(P.x*3) + ',' + Math.round(P.z*3); if (sg !== TF.sg){ TF.sg = sg; TF.t = 1e9; } }
   if ((TF.t += dt || 16) < 100) return; TF.t = 0;
+  if (TF.spot){ const q = t.getBoundingClientRect(); if (q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight && !toastPanels().concat(neededSquareRects().concat(workRects(), machineRects()).map(w => ({left:w.l, top:w.t, right:w.r, bottom:w.b}))).some(o => Math.min(q.right, o.right) - Math.max(q.left, o.left) > 2 && Math.min(q.bottom, o.bottom) - Math.max(q.top, o.top) > 2)){ t.classList.remove('waitClear', 'covered'); t.classList.add('overWorld'); return; } TF.spot = null; t.style.cssText = ''; t.classList.remove('spot'); TF.since = performance.now() - 3000; }
   if (t.style.translate) t.style.translate = '';   /* (its own natural place, measured with no shift on it, never worked out from the shift it was last given: the two could part, and a toast was then placed against a place it was not in) */
   const b = t.getBoundingClientRect(); if (b.width < 2){ if (TF.dy) t.style.translate = '0 ' + TF.dy + 'px'; return; } const top0 = b.top, h = b.height, l = b.left, r = b.right;
-  const others = screenTextBoxes(true).filter(q => q.id !== 'toast' && q.id !== 'label').concat(neededSquareRects(), workRects(), machineRects()),   /* (and the machines: r9i-wobbly s0031, s0037, the SIDE line sat on the GATE it talked about) */ free = y => y >= 4 && y + h <= innerHeight - 4 && !others.some(q => q.l < r + 6 && q.r > l - 6 && q.t < y + h + 6 && q.b > y - 6);   // (and the squares he needs: visual re-review 17 Nov, "So close!" over the floor at the gate)
+  const others = screenTextBoxes(true).filter(q => q.id !== 'toast' && q.id !== 'label').concat(panelRects(MARK_PANELS.filter(id => /^(itemCard|stick|jumpBtn)$/.test(id))).map(b2 => ({id:'itemCard', l:b2.left, t:b2.top, r:b2.right, b:b2.bottom})), neededSquareRects(), workRects(), machineRects()),   /* (and the machines: r9i-wobbly s0031, s0037, the SIDE line sat on the GATE it talked about) */ free = y => y >= 4 && y + h <= innerHeight - 4 && !others.some(q => q.l < r + 6 && q.r > l - 6 && q.t < y + h + 6 && q.b > y - 6);   // (and the squares he needs: visual re-review 17 Nov, "So close!" over the floor at the gate)
   const cur = top0 + TF.dy, find = free => { let y = free(top0) ? top0 : free(cur) ? cur : null; for (let k = 1; y === null && k*8 < innerHeight; k++){ if (free(top0 - k*8)) y = top0 - k*8; else if (free(top0 + k*8)) y = top0 + k*8; } return y; };
   // (Graduation Machine fix round 2, a5v511-wobbly3 s0016 / s0023 / s0030: in 511 the two machines' parts filled the whole view, there was
   // no clear height, and every "Yes!" waited unseen till it went. The world's things (machines, squares) only move a caption; with nowhere
@@ -21425,11 +21513,17 @@ function toastFit(dt){ const t = $('#toast'); if (!t || typeof getComputedStyle 
   // the ghost train's green shape (313 / 315 / 318: a shown toast takes the click, his click on the shape went to it) and on his square in
   // r9i (test-hud-layout): there a hidden caption is the old, tested rule. Over the world it never takes a click (overWorld) and keeps
   // off the squares he needs and the green shapes first)
-  const rm = A.rt && A.rt.room, over = !!(rm && rm.toastOver) || (A.on && (A.act === APE_ACT || !!(rm && rm.ship)) && !!rm && !!TOAST_ARB.shownAnswer);   // (bay 34 polish 3: the Skull's bays too: looking down at the yellow square he stood on there was no clear height, and "Step back! You're standing on it." waited unseen: two clicks and not a word)   // (a2 fix 1, a2r218 s3: in the loading bay the track and the cart filled the view, his click's "missed the shape" line had nowhere clear and waited unseen: no word at all. An ANSWER to his click in an Act 2 room goes over the world, as in 511)
+  if (TF.said !== t.textContent){ TF.said = t.textContent; TF.since = 0; }
+  // (card-small round: a line with no clear height for 2.5 s is given a free place anywhere on the screen, below)
+  const rm = A.rt && A.rt.room, long = !!TF.since && performance.now() - TF.since > 2500, over = !!(rm && rm.toastOver) || (A.on && (A.act === APE_ACT || !!(rm && rm.ship)) && !!rm && !!TOAST_ARB.shownAnswer);   // (bay 34 polish 3: the Skull's bays too: looking down at the yellow square he stood on there was no clear height, and "Step back! You're standing on it." waited unseen: two clicks and not a word)   // (a2 fix 1, a2r218 s3: in the loading bay the track and the cart filled the view, his click's "missed the shape" line had nowhere clear and waited unseen: no word at all. An ANSWER to his click in an Act 2 room goes over the world, as in 511)
   const nxr = nextShapeRects(), free2 = y => free(y) && !nxr.some(q => q.l < r + 6 && q.r > l - 6 && q.t < y + h + 6 && q.b > y - 6);   // (release fix 2: the NEXT green shape too, when there is room)
   let y = nxr.length ? find(free2) : null, ow = false; if (y === null && nxr.length){ y = find(mk(texts.concat(nxr))); ow = y !== null; }   // (nowhere clear of the world AND the shape: over the world, clear of the texts and the shape; it takes no click there)
   if (y === null && nxr.length && !t.classList.contains('tight')){ t.classList.add('tight'); TF.t = 1e9; return; }   // (still nowhere: the same words, smaller (a 900x600 screen: two big lines had no gap above or below the shape), looked at again next frame)
   if (y === null) y = find(free); if (y === null && over){ ow = true; y = find(mk(texts.concat(others.filter(q => q.id === 'square'), ghostRects()))); if (y === null) y = find(mk(texts)); }
+  // (still no height in its own column: any free place on the screen, narrower if it must be, clear of every panel, his squares and the
+  // machines, and of the world's words when it can be; with none it waits, its time stopped)
+  if (y === null && long){ const words = texts.filter(q => q.id === 'sign' || q.id === 'bubble').map(q => ({left:q.l, top:q.t, right:q.r, bottom:q.b})), sp = freeSpot(t, toastPanels().concat(others.filter(q => q.id === undefined || q.id === 'square' || q.id === 'work').map(q => ({left:q.l, top:q.t, right:q.r, bottom:q.b}))), words); if (!sp.fits && sp.under) putSpot(t, sp.under);
+    if (sp.fits || sp.under){ TF.spot = t.textContent; TF.dy = 0; t.classList.remove('waitClear', 'covered'); t.classList.add('overWorld', 'spot'); return; } t.style.cssText = ''; }
   // (a1 polish, a1k3-wobbly3 s17-18: room 3, his dust landed at the door's CORNER; "Not touching! ... Fill the glowing square." had no clear
   // height between the top buttons and the door's sign on a 900x600 screen and waited unseen, so two yellow squares came up with no word:
   // "what are they?". In Act 1, an ANSWER to his click with nowhere clear first tries the same words smaller (as by the next green shape),
@@ -21437,6 +21531,7 @@ function toastFit(dt){ const t = $('#toast'); if (!t || typeof getComputedStyle 
   if (y === null && A.on && A.act === 1 && TOAST_ARB.shownAnswer && !t.classList.contains('tight')){ t.classList.add('tight'); TF.t = 1e9; return; }
   t.classList.toggle('overWorld', ow && y !== null);
   t.classList.toggle('waitClear', y === null);   // (nowhere clear: it waits unseen, as the area title does, never on top of another text)
+  if (y === null) TF.since = TF.since || performance.now(); else if (!long) TF.since = 0;
   const dy = y === null ? TF.dy : Math.round(y - top0); TF.dy = dy; t.style.translate = dy ? '0 ' + dy + 'px' : ''; }
 // the Look! arrow never sits on words being said (bay 34 polish 2: it covered "Dust is instant!"): while the talk box or a toast is under its
 // own place, it stands just above or below, clear of them and of the top boxes; with nowhere clear it waits unseen
@@ -21453,7 +21548,7 @@ const HF = {t:0, lift:0};
 function handFit(dt){ const hd = $('#hand'), tp = $('#tip'), nm = $('#itemName'); if (!hd || typeof getComputedStyle !== 'function') return; if ((HF.t += dt || 16) < 100) return; HF.t = 0;
   if (hd.hidden){ if (HF.lift){ HF.lift = 0; hd.style.translate = ''; } hd.classList.remove('hudYield'); return; }
   const b = hd.getBoundingClientRect(); if (b.width < 2) return; const top = b.top + HF.lift, bot = b.bottom + HF.lift, l = b.left, r = b.right;   // (its own place: where it is, less the lift it has now)
-  const obs = []; for (const e of [tp, nm, HF.ba || (HF.ba = $('#beatArrow')), HF.at || (HF.at = $('#achToast')), HF.cd || (HF.cd = $('#card'))]){   /* (and the table card: a2d-beeline s0005, s0037, the held part hid its result column) */ if (!e || e.hidden || (e.id === 'achToast' && !e.classList.contains('show')) || !e.getClientRects().length || (e === nm && !e.textContent.trim()) || getComputedStyle(e).visibility === 'hidden') continue;   /* (and the Look! arrow: Act 2 visual review, Express 1, it sat on the held part's picture) */ const q = e.getBoundingClientRect(); if (q.width > 2) obs.push({l:q.left, t:q.top, r:q.right, b:q.bottom}); }
+  const obs = []; for (const e of [tp, nm, HF.ba || (HF.ba = $('#beatArrow')), HF.at || (HF.at = $('#achToast')), HF.cd || (HF.cd = $('#card')), $('#itemCard')]){   /* (and the table card: a2d-beeline s0005, s0037, the held part hid its result column) */ if (!e || e.hidden || (e.id === 'achToast' && !e.classList.contains('show')) || !e.getClientRects().length || (e === nm && !e.textContent.trim()) || getComputedStyle(e).visibility === 'hidden') continue;   /* (and the Look! arrow: Act 2 visual review, Express 1, it sat on the held part's picture) */ const q = e.getBoundingClientRect(); if (q.width > 2) obs.push({l:q.left, t:q.top, r:q.right, b:q.bottom}); }
   { const q = hintPointBox(); if (q) obs.push({l:q.left, t:q.top, r:q.right, b:q.bottom}); }   // (the "Stuck? Click here" pointer: the picture in hand is drawn over the whole HUD)
   // (the HUD layout rule: it also keeps off the world's words, the squares he is working on and Barold (HUDB.handAvoid, four times a second):
   // it goes up the right band to the first clear place, and only if there is none does it go, never see-through)
@@ -24184,7 +24279,7 @@ function advStart(given){
   const save = given || advLoad();
   if (save && save.layout !== LAYOUT && !(save.layout === 'L3D2' && (save.act || 1) !== 1)){ save.player = null; save.cells = []; save.cellsAct = 0; save.levers = {}; }   // (L3D2 -> L4R1 only moved the top of the temple: a save in another act keeps its place)   // the map changed since this save: keep progress, drop positions
   A.on = true; A.room = null; A.launching = false; advRootsShow(true); sbClear();
-  CARDQ.length = 0; $('#why').hidden = true; TOAST_ARB.q.length = 0; peelsClear(); A.bubbleN = {};   // (a card or line left from the game before never carries into this one: it froze the new game's timed steps, which wait while a card is up)
+  CARDQ.length = 0; $('#why').hidden = true; TOAST_ARB.q.length = 0; { const ic = $('#itemCard'); if (ic) ic._held = null; } peelsClear(); A.bubbleN = {};   // (a card or line left from the game before never carries into this one: it froze the new game's timed steps, which wait while a card is up)
   A.act = (save && save.act) || 1; ROOMS = actRooms(A.act); A.funMet = !!(save && save.funMet); A.whySeen = new Set((save && save.whySeen) || []); A.helloSeen = new Set((save && save.helloSeen) || []); A.tutADone = !!(save && save.tutA); A.buttonsSeen = !!(save && (save.btnTip || (save.solved && save.solved.some(id => id > 1 && id < 100)))); A.r1Idle = 0; A.funDone = !!(save && save.funDone); A.funIntroT = 0; A.funIntroI = -1; A.funBeats = new Set((save && save.funBeats) || []); A.funDue = []; A.funLanded = A.funMet; A.funCine = null; A.funEnd = null; A.funBed = null; A.funFinAt = 0; A.chase = null; A.chaseDone = false; A.you = null; if (typeof chaseHud === 'function' && $('#chaseHud')) chaseHud(false); A.funHostRoom = undefined; A.funCap = null; A.baroldBack = !!(save && save.baroldBack); A.gRide = null; A.gtCut = null; A.gNear = false; A.gRode = !!(save && save.gRode); A.ghostBest = (save && save.ghostBest) || 0; A.ghostMedal = (save && save.ghostMedal) || ''; A.gLast = 0; A.gSecret = !!(save && save.gSecret); A.snuggles = !!(save && save.snuggles); if (document.body.classList.contains('gride')){ document.body.classList.remove('gride'); A.freeze = false; } if (typeof rideHud === 'function' && $('#rideHud')) rideHud(false); A.apeMet = !!(save && save.apeMet); A.apeDone = !!(save && save.apeDone); A.apeBeats = new Set((save && save.apeBeats) || []); A.apeLanded = A.apeMet; A.apeCine = null; A.rode = !!(save && save.rode); A.ride = null; if (CINE.on) cineEnd(); A.expressCut = null; A.teleT = 0; A.apeDue = []; A.apeIntroT = 0; A.apeHostRoom = undefined;
   A.chaseHints = 0; CDOTS.on = false; CDOTS.said = false; CDOTS.out = 0; CDOTS.pts = []; A.chaseTrail = false; A.chaseBack = 0; A.chaseFar = 0; A.chaseOnK = null; A.chaseGoalAt = null; A.chaseGoal = null; A.thiefTaps = 0; A.thiefTapRuns = 0; A.turnN = undefined; A.beamTurn = null;   // (the map-thief chase hint starts over in a new game)
   if (A.wf){ A.wf.crumbs.forEach(m => decorRoot.remove(m)); A.wf = null; }   // (a fresh game lays its glowing trail at once, not when the old one's 2 s clock runs out)
@@ -24421,7 +24516,7 @@ function hudLayout(){
   HUDB.handAvoid = live ? texts.concat(sq, work, mach, bar ? [bar] : []) : [];
   // (Act 2 a2a-beeline s0033-s0045: the Redstone Dust card sat on the table's answer line. The part's card goes while it would sit on the
   // table, the goal box, the hint strip or the talk box: it is a reminder, the table is the lesson)
-  { const ic = E.ic || (E.ic = $('#itemCard')); if (ic){ const huds = [E.card, E.gb, E.hs, $('#dlg')].filter(e => vis(e) && !e.classList.contains('hudYield')).map(e => box(e.getBoundingClientRect())); yieldTo(ic, live && hitsAt(ic, huds.concat(texts))); } }   /* (way24, a2m-wobbly s0116, a2l s0064: the big torch card sat on Test 4's and Test 5's wall signs: it gives way to the world's words too, rule 6b) */   // (and the machines: r9i-wobbly s0011-s0048, the card over the penguin box and the gold penguin)   // (the held part's picture moves up off them, or goes: handFit)
+  { const ic = E.ic || (E.ic = $('#itemCard')); if (ic){ const fits = !vis(ic) || itemCardFit(ic, texts); yieldTo(ic, live && !fits); toastWaits(ic); } }   /* (way24, a2m-wobbly s0116, a2l s0064: the big torch card sat on Test 4's and Test 5's wall signs: it gives way to the world's words too, rule 6b) */   // (and the machines: r9i-wobbly s0011-s0048, the card over the penguin box and the gold penguin)   // (the held part's picture moves up off them, or goes: handFit)
   // 2b. the talk box stands at the bottom unless his wire or the square he works on is under it: then it stands where fewest of them are
   // (under the top row, or half as wide at a side), judged by the bottom place it had, so it doesn't hop. Never two boxes stacked on his floor: toasts already keep off the talk box (toastFit)
   { const dl = E.dlg || (E.dlg = $('#dlg')); if (dl){ const on = live && !dl.hidden && vis(dl); if (!on){ if (dl.dataset.place) delete dl.dataset.place; dl._places = null; }
@@ -24537,7 +24632,7 @@ function signLiftFrame(s, moving){ const L2 = A.signLift; if (!L2) return;
 function toastDodge(){
   // (the talk box, and the hotbar's tip and item name under it: the picture guard found room 9's "GATE OPEN!" toast on the tip line. Two
   // texts never sit on each other: the toast sits just above whichever of them is up)
-  const t = $('#toast'); if (!t) return;
+  const t = $('#toast'); if (!t || t.classList.contains('spot')) return;
   if (!t.classList.contains('show')){ if (t.style.bottom){ t.style.bottom = ''; t.style.top = ''; } return; }   // (no toast up: nothing to look at; no layout read every frame)
   const tb0 = t.getBoundingClientRect();
   const obs = ['#dlg', '#offLine', '#tip', '#itemName'].map(q => $(q))   // (and Barold's off-screen strip: novice9b run 3, 'GATE OPEN!' under it)
@@ -26181,7 +26276,7 @@ const UPM = new Map();   // block key -> its mesh
 const upKey = (x, y, z) => (z*NY + y)*NX + x;
 function upAt(x, y, z){ return S.up && z >= 1 && inb(x, y) ? S.up.get(upKey(x, y, z)) || null : null; }
 function upTop(x, y){ return S.upCol && inb(x, y) ? S.upCol[y*NX + x] : 0; }   // the top of the highest block stacked here (0: none)
-function upSet(x, y, z, b){
+function upSet(x, y, z, b){ if (!b && lateTap()) return;
   if (!S.up || !inb(x, y) || z < 1) return; const k = upKey(x, y, z);
   if (b){ b.x = x; b.y = y; b.z = z; S.up.set(k, b); } else S.up.delete(k);
   let top = 0; for (let q = UP_MAX; q >= 1; q--) if (S.up.has(upKey(x, y, q))){ top = q + 1; break; }
@@ -26253,7 +26348,7 @@ function upOverlapsPlayer(x, y, z){
   for (const ox of [-RAD, RAD]) for (const oz of [-RAD, RAD]){ const [cx, cy] = cellAtWorld(P.x + ox, P.z + oz); if (cx === x && cy === y && P.y < z + 1 && P.y + 1.8 > z) return true; }
   return false;
 }
-function upPlace(item, x, y, z){
+function upPlace(item, x, y, z){ if (lateTap()) return;
   if (!inb(x, y) || S.walls[y*NX + x] || z < 1) return false;
   if (!UP_OK.has(item)){ sfx.nope(); showToast('Only building blocks go up high. Redstone parts go on the floor.'); return true; }
   if (z > UP_MAX){ sfx.nope(); showToast('That\'s as high as you can build!'); return true; }
@@ -26459,7 +26554,7 @@ function throwBanana(h){
   if (!SBX.helper || !SBX.helper.g.parent){ const gx = Math.floor(NX/2), gy = NY - 2; SBX.helper = addMob('helper', makeWild('macaque', 1.1), gx, gy); SBX.helper.g.userData.helper = true; sayMob(SBX.helper, 'A BANANA? I\'m on it!'); }
   SBX.helper.goal = [h.x, h.y]; SBX.helper.tx = to.x; SBX.helper.tz = to.z; SBX.helper.wait = 0;
 }
-function addSheep(x, y){
+function addSheep(x, y){ if (lateTap()) return;
   if (SBX.mobs.filter(m => m.kind === 'sheep').length >= 6){ sfx.nope(); showToast('Six sheep is plenty of sheep!'); return; }
   const m = addMob('sheep', makeSheep(), x, y); sheepCell(m, x, y); sfx.place('stone'); tone(520, .25, 'square', .05, 0, 380); plogEvent('place');
 }
@@ -26469,7 +26564,7 @@ function sheepCell(m, x, y){
   m.cell = null; if (x === null || at(x, y)) return;
   const c = makeCell('rblock', x, y, {locked:true}); c.sheep = m; setCell(x, y, c); m.cell = c; syncVisuals();
 }
-function sheepGone(m, said){ if (said){ sfx.pop(); tone(600, .2, 'square', .05, 0, 300); } sheepCell(m, null); SBX.root.remove(m.g); SBX.mobs = SBX.mobs.filter(q => q !== m); }
+function sheepGone(m, said){ if (lateTap()) return; if (said){ sfx.pop(); tone(600, .2, 'square', .05, 0, 300); } sheepCell(m, null); SBX.root.remove(m.g); SBX.mobs = SBX.mobs.filter(q => q !== m); }
 function makeSheep(){
   const g = new THREE.Group(), wool = wm(0xeeeeee), face = wm(0x3a2a22), red = wm(0xff3b1f);
   const add = (w, h, d, m, x, y, z, p) => { const b = new THREE.Mesh(cbox(w, h, d), m); b.position.set(x, y, z); b.raycast = () => {}; (p || g).add(b); return b; };
@@ -28186,7 +28281,7 @@ function achShowNext(){
 function achPlace(el){
   if (el._top0 == null){ el.style.top = el.style.right = ''; el.classList.remove('tight'); el._top0 = parseFloat(getComputedStyle(el).top) || 70; }   // (its own place, from the style sheet: once per pop-up)
   const R = el.getBoundingClientRect(), w = R.width, h = R.height, top0 = el._top0;   // (not R.top: it slides in from 12 px up)
-  const boxes = ['#card', '#goalBox', '#hintStrip', '#topBtns', '#crystals', '#offLine'].map(q => $(q))   // (#offLine, someone's line on a strip: test-picture-guard part 4, room 9 at 900x600, stand 14,85: the toast sat 42x14 px on it, 2 runs in 3 since acc64b1d)
+  const boxes = ['#card', '#goalBox', '#hintStrip', '#topBtns', '#crystals', '#offLine', '#itemCard:not(.hudYield)'].map(q => $(q))   // (#offLine, someone's line on a strip: test-picture-guard part 4, room 9 at 900x600, stand 14,85: the toast sat 42x14 px on it, 2 runs in 3 since acc64b1d)
    .filter(e => e && !e.hidden && e.offsetParent !== null).map(e => [e.id, e.getBoundingClientRect()]).filter(([, b]) => b.width > 2 && b.height > 2);
   if (document.body.classList.contains('cine')){ const cs = $('#cineSkip'), b = cs && cs.getBoundingClientRect(); if (b && b.width > 2) boxes.push(['cineSkip', b]); }   // (the story's Skip button: never under a pop-up, fix round 1)
   { const hp = hintPointBox(); if (hp) boxes.push(['hintPoint', hp]); }   // (the "Stuck? Click here" pointer: under it he could not see where it points)
@@ -32640,7 +32735,7 @@ window.__game = {
   fp(){ return {on:inFP(), x:P.x, y:P.y, z:P.z, yaw:P.yaw, pitch:P.pitch}; },
   setView, keyDown(k, on){ keys[k] = on; },
   tp(x, y){ const c = cellPos(x, y); P.x = c.x; P.z = c.z; P.y = c.y; stepFP(0); },
-  frames(ms){ for (let t=0; t<ms; t+=16){ stepFP(16); if (A.on) advFrame(16, t); runFx(16); sbFrame(16); if (inFP()){ hbDodgeFrame(16); holdMarkFrame(t); } handArrowFrame(); deckNameFrame(); zoneTitleFit(16); toastDodge(); tagsFrame(); BUBBLES.forEach(b => { if (b.parent) bubbleKeep(b); }); } },   // (last, as before drawing: frame())
+  frames(ms){ for (let t=0; t<ms; t+=16){ stepFP(16); if (A.on) advFrame(16, t); runFx(16); sbFrame(16); if (inFP()){ hbDodgeFrame(16); holdMarkFrame(t); } handArrowFrame(); deckNameFrame(); zoneTitleFit(16); toastDodge(); tagsFrame(); boxesWatch(); BUBBLES.forEach(b => { if (b.parent) bubbleKeep(b); }); } },   // (last, as before drawing: frame())
   aimAt(x, y){ const c = cellPos(x, y); camera.position.set(P.x, P.y + EYE, P.z); const dx = c.x - P.x, dz = c.z - P.z; P.yaw = Math.atan2(-dx, -dz); P.pitch = -Math.atan2(EYE, Math.hypot(dx, dz)); stepFP(0); },
   monkeysNear(){ return TROOP.list.map(m => { const v = new THREE.Vector3(m.position.x, m.position.y + .3, m.position.z).sub(camera.position); return +v.length().toFixed(2); }).filter(d => d < 3).sort(); },
   aimHit(){ const [cx,cy] = centre(); const h = pick(cx, cy); return h ? {x:h.x, y:h.y, t:h.cell && h.cell.t, p:[P.x.toFixed(1), P.z.toFixed(1)], me:cellAtWorld(P.x, P.z)} : {none:true, me:cellAtWorld(P.x, P.z)}; },
