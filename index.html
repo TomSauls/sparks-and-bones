@@ -4486,7 +4486,7 @@ canvas.addEventListener('wheel', e => {
    THE ONE EXCEPTION (stick-shape round): on a small screen the green shape he is told to tap can lie inside the zone, or under the ring itself
    (room 511 at 648x432 and 960x540, room 203 at 648x432), and the tap only drove the stick. A quick still tap on a shape is the world's
    (STK.tap, stickTap); a push, or a finger kept there for HOLD_MS, walks as before. The same for anything else a tap uses (tapUnder: a lever,
-   a button, a plate, a name tag), and a finger kept STILL on a piece of his he is to pick up (breakUnder) picks it up instead of walking.
+   a button, a plate, a name tag, a character to talk to, a sign that is pressed), and a finger kept STILL on a piece of his he is to pick up (breakUnder) picks it up instead of walking.
    The jump button is a button, never a way through. */
 const STK = {id:null, owner:null, cx:0, cy:0, R:56, tap:null};
 function stickHome(){ const pad = $('#stick'); if (!pad) return; pad.classList.remove('live'); pad.style.left = pad.style.top = pad.style.bottom = ''; const kn = $('#knob'); if (kn) kn.style.transform = ''; }
@@ -4494,8 +4494,9 @@ function stickHome(){ const pad = $('#stick'); if (!pad) return; pad.classList.r
 function shapeUnder(x, y){ if (!L || !inFP()) return false;
   const m = markOnRay(x, y, false), far = MARK_MISS === MARK_FAR_SAY(); MARK_MISS = null; if (m || far) return true;
   const h = pick(x, y); return !!h && targetSpots().some(v => { const [sx, sy] = cellAtWorld(v.x, v.z); return sx === h.x && sy === h.y; }); }
-// is there anything here a quick tap is for: a green shape, a part it works, a minecart, a name tag?
+// is there anything here a quick tap is for: a green shape, a part it works, a minecart, a name tag, somebody, a sign that is pressed?
 function tapUnder(x, y){ if (!L || !inFP()) return false; if (shapeUnder(x, y)) return true;
+  if (charAt(x, y) || pokeAt(x, y) || thiefAt(x, y) || mayaSignAt(x, y) || partyDialAt(x, y) || (A.on && A.act === APE_ACT && lanternOnRay(x, y))) return true;
   const h = pick(x, y), c = h && h.cell; if (c && (MARK_PARTS.includes(c.t) || isRail(c) && (S.carts || []).some(k => k.x === c.x && k.y === c.y))) return true;
   return !!toggleOnRay(x, y, h) || SPOTTAG.list.some(q => q.shown && q.rect && x >= q.rect.l - 4 && x <= q.rect.r + 4 && y >= q.rect.t - 4 && y <= q.rect.b + 4); }
 // is the piece under this finger one of HIS that he has been told to pick up: the HOLD hand or a glow on it, a red "take me" mark, Barold's
@@ -5229,20 +5230,29 @@ function switchNear(h, dir){ if (!h || !h.point) return false; let best = null, 
     const p = cellPos(c.x, c.y); p.y += .3; const v = p.sub(camera.position), t = v.dot(dir); if (t < .3 || t > REACH + .5) continue; const d = v.addScaledVector(dir, -t).length(); if (d < bd){ bd = d; best = c; } }
   return !!(best && interact(best)); }
 const THIEF_CLICK = 'FOLLOW the monkey! It\'s running to the temple with your map.';   // (script-pass 17, ef078c8: PASTED in opening fix round 17)
+// the map thief under a tap, near or far: how far along the click's ray, or 0
+function thiefAt(cx, cy){ if (!(A.on && A.thief && A.thiefLeading && A.thiefLeading() && A.thief.m)) return 0;
+  const m = A.thief.m, d = clickRay(cx, cy), c = new THREE.Vector3(m.position.x, m.position.y + .5, m.position.z).sub(camera.position), t = c.dot(d);
+  return t > .3 && t < 30 && c.addScaledVector(d, -t).length() < .7 + t*.02 ? t : 0; }
 function pokeMonkey(cx, cy){
   if (!A.on || !inFP()) return false;
   if (cx === undefined) [cx, cy] = centre();
   // round 10 (the quick tester's opening-run11h, s0055-s0092: "After it!" read as CATCH it: about twelve clicks on the map thief, "Too far!" or
   // nothing): a click on it, near or far, says the rule: you follow it, it runs to the temple
-  if (A.thief && A.thiefLeading && A.thiefLeading() && A.thief.m){ const m = A.thief.m, d = clickRay(cx, cy), c = new THREE.Vector3(m.position.x, m.position.y + .5, m.position.z).sub(camera.position), t = c.dot(d);
-    if (t > .3 && t < 30 && c.addScaledVector(d, -t).length() < .7 + t*.02){ const now = A.clock || 0, T = A.thief; A.thiefClicks = (A.thiefClicks || 0) + 1;
+  { const t = thiefAt(cx, cy); if (t){ const now = A.clock || 0, T = A.thief; A.thiefClicks = (A.thiefClicks || 0) + 1;
       if (T.phase === 'lead') thiefTapped(T, t);   // (opening fix round 22, leo-r21h s0018-s0045: "Too far! Run CLOSER, then catch it." 7 times, and "Caught it! ...It wriggled free": he spent the chase trying to catch it. Now a tap, near or far, is a follow: it OOKs and runs on ahead, and the words say follow it to the temple)
       if (now - (A.thiefClickAt || -1e9) > 2500){ A.thiefClickAt = now; sfx.ook && sfx.ook(700); showToast(THIEF_CLICK); } return true; } }
+  const at0 = pokeAt(cx, cy); if (!at0) return false;
+  return pokeIt(at0, cx, cy);
+}
+// whose poke a tap here is: {m, t (how far), bh (the block behind)}, or null
+function pokeAt(cx, cy){
+  if (!A.on || !inFP()) return null;
   _dir.copy(clickRay(cx, cy));
   // what block would this click hit? a monkey only counts if it's in front of that
   const bh = pick(cx, cy), blockD = bh && bh.point ? bh.point.distanceTo(camera.position) : Infinity;
-  if (bh && bh.cell && USE_PARTS.includes(bh.cell.t)) return false;   // aiming at a lever, a button...: the part wins, whoever is in the way (Barold too)
-  if (useNear(bh, _dir)) return false;   // (or one hidden just behind them)
+  if (bh && bh.cell && USE_PARTS.includes(bh.cell.t)) return null;   // aiming at a lever, a button...: the part wins, whoever is in the way (Barold too)
+  if (useNear(bh, _dir)) return null;   // (or one hidden just behind them)
   let best = null, bestT = Infinity;
   const onFloor = !!bh && !bh.cell;   // (the floor behind a monkey's feet is no reason to put dust down THROUGH him: Novice opening run 5, s0128/s0152-153)
   for (const m of [A.monkey, ...(A.extras || []), ...TROOP.list, A.reggie]){
@@ -5255,9 +5265,11 @@ function pokeMonkey(cx, cy){
     if (perp > .32*sc + .08) continue;
     if (tAlong < bestT){ bestT = tAlong; best = m; }
   }
-  { const m = best; if (!m) return false;
-    if (onFloor || (bh && bh.cell)){ if (onBody(m, cx, cy) === null) return false; }   // (the floor or a piece behind: his only if the pointer is on his body)
-    if (bestT > 3.5){ m.userData.hop = Math.max(m.userData.hop || 0, .6); return true; }   // too far to poke: he only hops, and nothing is put down behind him
+  if (!best || ((onFloor || (bh && bh.cell)) && onBody(best, cx, cy) === null)) return null;   // (the floor or a piece behind: his only if the pointer is on his body)
+  return {m:best, t:bestT, bh};
+}
+function pokeIt({m, t:bestT, bh}, cx, cy){
+  { if (bestT > 3.5){ m.userData.hop = Math.max(m.userData.hop || 0, .6); return true; }   // too far to poke: he only hops, and nothing is put down behind him
     if (performance.now() < (m.userData.pokeAt || 0)) return true;
     m.userData.pokeAt = performance.now() + 1200; m.userData.hop = 1;
     sfx.fart(); puffAt(m.position);
@@ -5292,19 +5304,22 @@ function pokeMonkey(cx, cy){
 }
 // a click on a character is for that character, near or far (fix round 4, run 4's s0005 and s0058: a click on Dr Zest, then on Barold, put
 // dust down, "Not there!"): close by, the ape walking you there says his line; anyone else hops and hoots. Never a placement.
-function charClick(cx, cy){
-  if (!A.on || !inFP() || S.mode !== 'adventure') return false;
+function charAt(cx, cy){   // whose a tap here is, and how far: {m, t}, or null
+  if (!A.on || !inFP() || S.mode !== 'adventure') return null;
   const dir = clickRay(cx, cy).clone(), bh = pick(cx, cy), blockD = bh && bh.point ? bh.point.distanceTo(camera.position) : Infinity;
-  if (bh && bh.cell && USE_PARTS.includes(bh.cell.t)) return false;   // (a lever in front of them: the lever)
-  if (useNear(bh, dir)) return false;   // (or one hidden just behind them: the click is for it, as before)
+  if (bh && bh.cell && USE_PARTS.includes(bh.cell.t)) return null;   // (a lever in front of them: the lever)
+  if (useNear(bh, dir)) return null;   // (or one hidden just behind them: the click is for it, as before)
   let best = null, bt = Infinity; const o = camera.position;
   for (const m of new Set([A.monkey, ...Object.values(A.hosts || {}), ...(A.extras || []), A.reggie, A.captain])){
     if (!m || !m.parent || !m.visible) continue; const sc = m.scale.y || 1, top = modelTop(m), ox = o.x - m.position.x, oz = o.z - m.position.z, a = dir.x*dir.x + dir.z*dir.z; if (a < 1e-6) continue;
     const b = 2*(ox*dir.x + oz*dir.z), c = ox*ox + oz*oz - (.42*sc)*(.42*sc), disc = b*b - 4*a*c; if (disc < 0) continue;
     let t = (-b - Math.sqrt(disc))/(2*a); if (t < 0) t = (-b + Math.sqrt(disc))/(2*a); if (t < 0 || t > 60 || t < .6 || t > blockD + .3) continue;   // (t < .6: one standing right on top of you, the monkey riding along, is not what you pointed at: the click goes on to what it was aimed at)
     const y = o.y + dir.y*t; if (y < m.position.y - .1 || y > m.position.y + top + .15) continue; if (t < bt){ bt = t; best = m; } }
-  if (!best) return false;
-  if (bh && onBody(best, cx, cy) === null) return false;   // (a floor square or a piece behind them: theirs only if the pointer is on the body itself)
+  if (!best || (bh && onBody(best, cx, cy) === null)) return null;   // (a floor square or a piece behind them: theirs only if the pointer is on the body itself)
+  return {m:best, t:bt};
+}
+function charClick(cx, cy){
+  const q = charAt(cx, cy); if (!q) return false; const best = q.m, bt = q.t;
   const u = best.userData; if (performance.now() < (u.pokeAt || 0)) return true; u.pokeAt = performance.now() + 1200; u.hop = 1;
   if (A.act === APE_ACT && !A.apeMet && A.zest && !A.apeIntroT){ A.zestPoked = true; return true; }   // (a click on Dr Zest IS saying hello: forest-run18h s0003, "Say HELLO" never changed; fix round 18. A click on anyone there says it too: forest-run23h step 12 clicked Barold, fix round 23)
   const L = A.apeLead; if (bt <= 6 && L && L.m === best && (L.state === 'lead' || L.state === 'start') && !DLG.on) sayOn(best, bag('lead' + L.who, LEAD_CALLS[L.who]), 3200);
@@ -5706,15 +5721,16 @@ function guideGhosts(){ const r = A.on && A.rt && A.rt.room; if (!r || !r.guideA
   return r.guideAt.filter(o => !ghostFilled(o) && !(o.t === 'torch' && o.attach >= 0 && !(c => c && SOLID.has(c.t))(at(o.x + DIRS[o.attach][0], o.y + DIRS[o.attach][1])))).map(o => ({t:o.t, x:o.x, y:o.y, attach:o.attach, dir:o.dir, mesh:A.apeGuide})); }
 // the Maya rooms' buttons with a sign over them (+1, EMPTY, DAWN, REFEREE, RESET): the sign and its stand are the button (Act 4 audit,
 // a402-beeline1 s22-26, a402-wobbly5 s34-40: a click on the sign put a dust down instead). Only when nothing solid is nearer on the ray
-function mayaSignTap(cx, cy){
-  if (A.act !== MAYA_ACT || !A.mayaPress || !A.mayaPress.length || !inFP()) return false;
+function mayaSignTap(cx, cy){ const c = mayaSignAt(cx, cy); if (!c || !interact(c)) return false; syncVisuals(); return true; }
+function mayaSignAt(cx, cy){   // the button whose stand or sign is under a tap here, or null
+  if (A.act !== MAYA_ACT || !A.mayaPress || !A.mayaPress.length || !inFP()) return null;
   const o = camera.position; _gr.set(o, clickRay(cx, cy).normalize()); let mb = null;
   // (14 Dec, a4c403-beeline1 s32-38, a4b404-impatient4 s3-9: from a few squares out the EMPTY stand is in front of +1, and its box took the
   // tap first: the button whose stand or sign is nearest the line of the tap wins, not the first box the line goes into)
   A.mayaPress.forEach(q => { if (!_gr.intersectBox(q.box, _gv)) return; const d = _gv.distanceTo(o); if (d > REACH) return; const off = Math.min(...(q.pts || []).map(v => _gr.distanceToPoint(v)), 9); if (!mb || off < mb.off - .05 || (Math.abs(off - mb.off) <= .05 && d < mb.d)) mb = {d, off, x:q.x, y:q.y}; });
-  if (!mb) return false; const h = pick(cx, cy, true), hd = h && h.point ? h.point.distanceTo(o) : Infinity;
-  if (h && h.cell && !(h.x === mb.x && h.y === mb.y) && hd < mb.d - .05) return false;   // (something of the room's in front of it gets the click)
-  const c = at(mb.x, mb.y); if (!c || c.t !== 'button' || !interact(c)) return false; syncVisuals(); return true;
+  if (!mb) return null; const h = pick(cx, cy, true), hd = h && h.point ? h.point.distanceTo(o) : Infinity;
+  if (h && h.cell && !(h.x === mb.x && h.y === mb.y) && hd < mb.d - .05) return null;   // (something of the room's in front of it gets the click)
+  const c = at(mb.x, mb.y); return c && c.t === 'button' ? c : null;
 }
 function ghostSnap(cx, cy, h){
   const GH = (L && L.ghosts || []).concat(guideGhosts());
@@ -15419,12 +15435,12 @@ function partyDialDrop(){
   partyBitsDrop(); partyStop(); PARTY.playing = false;
 }
 // a tap, click or controller press on the dial (or its button) turns it up. Blocks right in front of it still win.
-function partyDialTap(cx, cy){
+function partyDialTap(cx, cy){ if (!partyDialAt(cx, cy)) return false; partyTurn(); return true; }
+function partyDialAt(cx, cy){
   const d = PARTY.dial; if (!d || !A.on || !A.rt || A.rt.room !== PARTY.room) return false;
   d.updateMatrixWorld(true); const rc = canvas.getBoundingClientRect(); ndc.set(((cx - rc.left)/rc.width)*2 - 1, -((cy - rc.top)/rc.height)*2 + 1); ray.setFromCamera(ndc, camera);
   const h = ray.intersectObject(d, true)[0]; if (!h || (inFP() && h.distance > REACH)) return false;
-  const b = pick(cx, cy); if (b && b.point && b.point.distanceTo(camera.position) < h.distance - .05) return false;
-  partyTurn(); return true;
+  const b = pick(cx, cy); return !(b && b.point && b.point.distanceTo(camera.position) < h.distance - .05);
 }
 function partyTurn(){
   const was = PARTY.lvl; PARTY.lvl = was % 3 + 1; try { localStorage.setItem('redstone-academy.partyPower', PARTY.lvl); } catch (e) {}
@@ -28431,8 +28447,9 @@ function achShowNext(){
 // It is placed again every frame while it shows (achFollow): the table card can grow, the goal panel open or the hint strip appear in
 // the 4 seconds it's up (wip/ui-polish noted they could overlap for that moment).
 function achPlace(el){
-  if (el._top0 == null){ el.style.top = el.style.right = ''; el.classList.remove('tight'); el._top0 = parseFloat(getComputedStyle(el).top) || 70; }   // (its own place, from the style sheet: once per pop-up)
-  const R = el.getBoundingClientRect(), w = R.width, h = R.height, top0 = el._top0;   // (not R.top: it slides in from 12 px up)
+  if (el._top0 == null){ el.style.top = el.style.right = el.style.maxWidth = ''; el.classList.remove('tight', 'slim'); el._top0 = parseFloat(getComputedStyle(el).top) || 70; }   // (its own place, from the style sheet: once per pop-up)
+  if (el.classList.contains('slim')){ el.classList.remove('slim'); el.style.maxWidth = ''; }
+  const R = el.getBoundingClientRect(), top0 = el._top0; let w = R.width, h = R.height;   // (not R.top: it slides in from 12 px up)
   const boxes = ['#card', '#goalBox', '#hintStrip', '#topBtns', '#crystals', '#offLine', '#itemCard:not(.hudYield)'].map(q => $(q))   // (#offLine, someone's line on a strip: test-picture-guard part 4, room 9 at 900x600, stand 14,85: the toast sat 42x14 px on it, 2 runs in 3 since acc64b1d)
    .filter(e => e && !e.hidden && e.offsetParent !== null).map(e => [e.id, e.getBoundingClientRect()]).filter(([, b]) => b.width > 2 && b.height > 2);
   if (document.body.classList.contains('cine')){ const cs = $('#cineSkip'), b = cs && cs.getBoundingClientRect(); if (b && b.width > 2) boxes.push(['cineSkip', b]); }   // (the story's Skip button: never under a pop-up, fix round 1)
@@ -28450,16 +28467,21 @@ function achPlace(el){
   let at = place(window.innerWidth - 16);
   if (!at.fits) tryAlt();
   // still no room (a phone on its side with the goal panel open, the hint strip and a tall table card): it may cover the hint strip, the
-  // least needed (its hint is a tap on the lightbulb away), rather than the table or the goal
-  if (!at.fits && boxes.some(([id]) => id === 'hintStrip')){ all = boxes.filter(([id]) => id !== 'hintStrip').map(([, b]) => b); const r = place(window.innerWidth - 16); if (r.fits) at = r; else tryAlt(); }
+  // least needed (its hint is a tap on the lightbulb away), rather than the table or the goal. Never once it is folded to that bulb (room 401 at
+  // 640x360: the pop-up covered it, and the hint was out of reach)
+  if (!at.fits && boxes.some(([id]) => id === 'hintStrip') && !$('#hintStrip').classList.contains('overSign')){ all = boxes.filter(([id]) => id !== 'hintStrip').map(([, b]) => b); const r = place(window.innerWidth - 16); if (r.fits) at = r; else tryAlt(); }
   if (!at.fits && !el.classList.contains('tight')){ el.classList.add('tight'); return achPlace(el); }   // (still no room: the small pop-up, without its last line, and look again)
   let top = at.top; if (top + h > floor) top = Math.max(8, floor - h);
   // (novice9-room9, TV build 291's room 12: over a wall sign, Barold's bubble or a toast it used to fade to 15% and stop taking presses. It
   // moves instead, by the area title's rule: the nearest clear height down its side; with none, it waits unseen, its time stopped)
-  { const x0 = at.x1 - w, x1 = at.x1, now = performance.now(), world = !A.on ? [] : el._wT && now - el._wT < 120 ? el._world : (el._wT = now, el._world = screenTextBoxes().filter(q => q.id === 'sign' || q.id === 'bubble' || q.id === 'toast' || q.id === 'zoneTitle' || q.id === 'hand').concat(machineRects(), workRects(), neededSquareRects(), charRects(), exitRects(), ['#dlg', '#objArrow', '#beatArrow'].map(q => { const e = $(q); if (!e || e.hidden || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return b.width > 2 ? {l:b.left, t:b.top, r:b.right, b:b.bottom} : null; }).filter(Boolean)));   /* (and the levers, the lamp and his build: a2d-beeline s0001, s0028, s0085, s0089; the talk box, everyone, the mint outlines, the way out and its arrows: a2f s0001, a2g s0032, s0036) */   // (looked at ten times a second, not every frame)
-    const clear = y => !world.some(q => q.l < x1 + 6 && q.r > x0 - 6 && q.t < y + h + 6 && q.b > y - 6) && !all.some(b => b.right > x0 && b.left < x1 && b.top < y + h && b.bottom > y);
-    let y = clear(top) ? top : null; for (let k = 1; y === null && k*8 < floor; k++){ if (top + k*8 + h <= floor && clear(top + k*8)) y = top + k*8; else if (top - k*8 >= 8 && clear(top - k*8)) y = top - k*8; }
-    el.classList.toggle('waitSign', y === null); if (y !== null) top = y; }
+  { const now = performance.now(), world = !A.on ? [] : el._wT && now - el._wT < 120 ? el._world : (el._wT = now, el._world = screenTextBoxes().filter(q => q.id === 'sign' || q.id === 'bubble' || q.id === 'toast' || q.id === 'zoneTitle' || q.id === 'hand').concat(machineRects(), workRects(), neededSquareRects(), charRects(), exitRects(), ['#dlg', '#objArrow', '#beatArrow'].map(q => { const e = $(q); if (!e || e.hidden || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return b.width > 2 ? {l:b.left, t:b.top, r:b.right, b:b.bottom} : null; }).filter(Boolean)));   /* (and the levers, the lamp and his build: a2d-beeline s0001, s0028, s0085, s0089; the talk box, everyone, the mint outlines, the way out and its arrows: a2f s0001, a2g s0032, s0036) */   // (looked at ten times a second, not every frame)
+    const clear = (y, x1) => { const x0 = x1 - w; return !world.some(q => q.l < x1 + 6 && q.r > x0 - 6 && q.t < y + h + 6 && q.b > y - 6) && !all.some(b => b.right > x0 && b.left < x1 && b.top < y + h && b.bottom > y); };
+    const down = x1 => { let y = clear(top, x1) ? top : null; for (let k = 1; y === null && k*8 < floor; k++){ if (top + k*8 + h <= floor && clear(top + k*8, x1)) y = top + k*8; else if (top - k*8 >= 8 && clear(top - k*8, x1)) y = top - k*8; } return y; };
+    let y = down(at.x1);
+    // (no height down that side with the folded hint bulb in it: a slim pop-up beside the bulb, no picture, before it waits unseen)
+    const bulb = y === null && $('#hintStrip').classList.contains('overSign') && boxes.find(([id]) => id === 'hintStrip'), slim = bulb ? Math.floor(at.x1 - bulb[1].right - 6) : 0;
+    if (slim >= 140){ el.classList.add('tight', 'slim'); el.style.maxWidth = slim + 'px'; w = el.offsetWidth; h = el.offsetHeight; y = down(at.x1); if (y === null){ el.classList.remove('slim'); el.style.maxWidth = ''; } }
+el.classList.toggle('waitSign', y === null); if (y !== null) top = y; }
   const want = Math.abs(top - top0) > .5 ? Math.round(top) + 'px' : ''; if (el.style.top !== want) el.style.top = want;
   const right = at.x1 < window.innerWidth - 16.5 ? Math.round(window.innerWidth - at.x1) + 'px' : ''; if (el.style.right !== right) el.style.right = right;
 }
@@ -28686,6 +28708,7 @@ document.addEventListener('click', e => {
 #achToast{position:fixed;top:calc(70px + env(safe-area-inset-top,0px));right:16px;z-index:80;display:flex;gap:10px;align-items:center;box-sizing:border-box;width:max-content;max-width:min(380px,calc(100vw - 32px));background:#212121;color:#fff;border:3px solid #6a6a6a;box-shadow:0 0 0 2px #000,0 6px 0 2px rgba(0,0,0,.3);padding:8px 12px;pointer-events:none;transform:translateY(-12px);opacity:0;visibility:hidden;transition:transform .3s ease,opacity .3s ease,visibility 0s .3s;}
 #achToast.show{transform:none;opacity:1;visibility:visible;pointer-events:auto;cursor:pointer;transition:transform .3s ease,opacity .3s ease;} #achToast.waitSign{visibility:hidden;pointer-events:none;transition:none;}   /* (no clear height off a sign: it waits unseen, its time stopped, as the area title does: achPlace) */
 #achToast.tight{padding:3px 10px;} #achToast.tight .achL{display:none;} #achToast.tight .achI, #achToast.tight .achI img, #achToast.tight .achI svg.px{width:30px;height:30px;}   /* no room on a short screen: the small pop-up (achPlace) */
+#achToast.slim{padding:3px 6px;} #achToast.slim .achI{display:none;} #achToast.slim .achH{font-size:13px;letter-spacing:0;}   /* beside the folded hint bulb on a small screen (achPlace) */
 #achToast .achI,.achRow .achI{flex:none;width:40px;height:40px;display:flex;align-items:center;justify-content:center;}
 #achToast .achI img,#achToast .achI svg.px,.achRow .achI img,.achRow .achI svg.px{width:40px;height:40px;image-rendering:pixelated;}
 #achToast .achW,.achRow .achW{min-width:0;flex:1;}
