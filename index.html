@@ -24607,7 +24607,10 @@ function hudLayout(){
   // table, the goal box, the hint strip or the talk box: it is a reminder, the table is the lesson)
   { const ic = E.ic || (E.ic = $('#itemCard')); if (ic){ const fits = !vis(ic) || itemCardFit(ic, texts); yieldTo(ic, live && !fits); toastWaits(ic); } }   /* (way24, a2m-wobbly s0116, a2l s0064: the big torch card sat on Test 4's and Test 5's wall signs: it gives way to the world's words too, rule 6b) */   // (and the machines: r9i-wobbly s0011-s0048, the card over the penguin box and the gold penguin)   // (the held part's picture moves up off them, or goes: handFit)
   // (nor do the top boxes reach the touch controls or the foot of the screen: the goal box opened, the Fuel Valves' tall card)
-  { const shut = padCap([E.gb, E.tb, E.card, E.cr, E.hs]); for (const e of [E.gb, E.card, E.cr, E.hs]) if (shut.has(e)) yieldTo(e, true); else if (e === E.gb && e._padShut) yieldTo(e, false);
+  // (the hint strip is measured at its full size each look: where that reaches them it folds to its bulb and is measured again, so it goes only
+  // while the bulb does not fit either, and comes back once it does: at 667x375 it went as it first came up and never showed again)
+  { const shut = padCap([E.gb, E.tb, E.card, E.cr, E.hs]); if (shut.has(E.hs) && !E.hs.classList.contains('overSign')){ E.hs.classList.add('overSign'); if (!padCap([E.hs]).size) shut.delete(E.hs); }
+    for (const e of [E.gb, E.card, E.cr, E.hs]) if (shut.has(e)) yieldTo(e, true); else if ((e === E.gb || e === E.hs) && e._padShut) yieldTo(e, false);
     for (const e of [E.gb, E.cr, E.hs]) if (e) e._padShut = shut.has(e); }
   // 2b. the talk box stands at the bottom unless his wire or the square he works on is under it: then it stands where fewest of them are
   // (under the top row, or half as wide at a side), judged by the bottom place it had, so it doesn't hop. Never two boxes stacked on his floor: toasts already keep off the talk box (toastFit)
