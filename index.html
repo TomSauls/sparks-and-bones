@@ -4482,15 +4482,41 @@ canvas.addEventListener('wheel', e => {
 
 /* touch thumb-stick + jump. The ring in the corner takes a thumb directly, and so does the whole bottom corner of the scene (the stick's
    ZONE, stickZoneHit): the ring slides to wherever the thumb lands, so a child never has to hit the circle. Push = walk that way (relative
-   to where you look); let go = stop, the ring goes home. */
-const STK = {id:null, owner:null, cx:0, cy:0, R:56};
+   to where you look); let go = stop, the ring goes home.
+   THE ONE EXCEPTION (stick-shape round): on a small screen the green shape he is told to tap can lie inside the zone, or under the ring itself
+   (room 511 at 648x432 and 960x540, room 203 at 648x432), and the tap only drove the stick. A quick still tap on a shape is the world's
+   (STK.tap, stickTap); a push, or a finger kept there for HOLD_MS, walks as before. The same for anything else a tap uses (tapUnder: a lever,
+   a button, a plate, a name tag), and a finger kept STILL on a piece of his he is to pick up (breakUnder) picks it up instead of walking.
+   The jump button is a button, never a way through. */
+const STK = {id:null, owner:null, cx:0, cy:0, R:56, tap:null};
 function stickHome(){ const pad = $('#stick'); if (!pad) return; pad.classList.remove('live'); pad.style.left = pad.style.top = pad.style.bottom = ''; const kn = $('#knob'); if (kn) kn.style.transform = ''; }
-function stopMoving(keepKeys){ touchMove.f = touchMove.r = padMove.f = padMove.r = 0; if (!keepKeys) for (const k in keys) keys[k] = false;   /* (keepKeys: Continue's start, wip/act2-forest fix round 1) */ STK.id = null; STK.owner = null; stickHome(); }   // nothing keeps walking across the menu
+// is a green shape under this finger (a hint's ghost, a "put it here" square, the tutorial's), as a tap there would find it?
+function shapeUnder(x, y){ if (!L || !inFP()) return false;
+  const m = markOnRay(x, y, false), far = MARK_MISS === MARK_FAR_SAY(); MARK_MISS = null; if (m || far) return true;
+  const h = pick(x, y); return !!h && targetSpots().some(v => { const [sx, sy] = cellAtWorld(v.x, v.z); return sx === h.x && sy === h.y; }); }
+// is there anything here a quick tap is for: a green shape, a part it works, a minecart, a name tag?
+function tapUnder(x, y){ if (!L || !inFP()) return false; if (shapeUnder(x, y)) return true;
+  const h = pick(x, y), c = h && h.cell; if (c && (MARK_PARTS.includes(c.t) || isRail(c) && (S.carts || []).some(k => k.x === c.x && k.y === c.y))) return true;
+  return !!toggleOnRay(x, y, h) || SPOTTAG.list.some(q => q.shown && q.rect && x >= q.rect.l - 4 && x <= q.rect.r + 4 && y >= q.rect.t - 4 && y <= q.rect.b + 4); }
+// is the piece under this finger one of HIS that he has been told to pick up: the HOLD hand or a glow on it, a red "take me" mark, Barold's
+// plain block to break, or the wrong piece where a green shape stands?
+function breakUnder(x, y){ if (!L || !inFP()) return false; const h = pick(x, y, true), c = h && h.cell; if (!c || c.locked) return false;
+  const here = o => { const [a, b] = o.userData.cell || cellAtWorld(o.position.x, o.position.z); return a === c.x && b === c.y && markShown(o); };
+  return !!c.gradWrong || HOLDM.some(here) || FLASH.list.some(here) || [ghostRoot, decorRoot].some(r => r.children.some(o => o.userData.take && here(o)))
+    || !!(L.ghosts && L.ghosts.some(g => g.x === c.x && g.y === c.y && ghostShown(g) && !ghostFilled(g))); }
+function stickTapOff(){ const T = STK.tap; if (T){ clearTimeout(T.timer); if (T.brk) holdRing(false); STK.tap = null; } }
+function stickTap(e, brk){ const T = {x:e.clientX, y:e.clientY, ts:e.timeStamp, quiet:performance.now() < TAPQ.until, last:e, walk:false, brk};
+  const fire = () => { if (STK.tap !== T) return; if (inputWaiting()){ T.timer = setTimeout(fire, 8); return; }
+    if (brk){ holdRing('done'); act(T.x, T.y, 'break'); return; }   // (only a push walks after this)
+    T.walk = true; stickMove(T.last); };   // (still there: he means the stick)
+  T.timer = setTimeout(fire, HOLD_MS); if (brk) holdRing('on', T.x, T.y); return T; }
+function stopMoving(keepKeys){ stickTapOff(); touchMove.f = touchMove.r = padMove.f = padMove.r = 0; if (!keepKeys) for (const k in keys) keys[k] = false;   /* (keepKeys: Continue's start, wip/act2-forest fix round 1) */ STK.id = null; STK.owner = null; stickHome(); }   // nothing keeps walking across the menu
 function stickZone(){ const pad = $('#stick'); if (!pad || $('#touchPad').hidden) return null; const r = pad.getBoundingClientRect(), bottom = r.bottom + 8, h = Math.min(260, innerHeight*.45);
   return {left:0, right:Math.max(r.right + 8, Math.min(innerWidth*.46, 330)), top:bottom - h, bottom}; }
 function stickZoneHit(x, y){ const z = stickZone(); return !!z && x >= z.left && x <= z.right && y >= z.top && y <= z.bottom; }
 function stickStart(e, owner){
   if (STK.id !== null) return; ac(); STK.id = e.pointerId; STK.owner = owner;
+  stickTapOff(); { const brk = breakUnder(e.clientX, e.clientY); if (brk || tapUnder(e.clientX, e.clientY)) STK.tap = stickTap(e, brk); }
   const pad = $('#stick'), r = pad.getBoundingClientRect(), half = r.width/2, z = stickZone() || {left:0, right:innerWidth, top:0, bottom:innerHeight};
   if (owner === canvas){   // the ring comes to the thumb (kept whole on the screen)
     STK.cx = Math.max(half, Math.min(innerWidth - half, e.clientX)); STK.cy = Math.max(half, Math.min(innerHeight - half, e.clientY));
@@ -4498,8 +4524,12 @@ function stickStart(e, owner){
   else { STK.cx = r.left + half; STK.cy = r.top + half; }
   pad.classList.add('live'); stickMove(e);
 }
-function stickMove(e){ if (e.pointerId !== STK.id) return; const R = STK.R; let dx = e.clientX - STK.cx, dy = e.clientY - STK.cy; const m = Math.hypot(dx,dy); if (m > R){ dx *= R/m; dy *= R/m; } const kn = $('#knob'); if (kn) kn.style.transform = `translate(${dx}px,${dy}px)`; touchMove.r = dx/R; touchMove.f = -dy/R; }
-function stickEnd(e){ if (e.pointerId !== STK.id) return; STK.id = null; STK.owner = null; touchMove.f = touchMove.r = 0; stickHome(); }
+function stickMove(e){ if (e.pointerId !== STK.id) return;
+  const T = STK.tap; if (T){ if (Math.hypot(e.clientX - T.x, e.clientY - T.y) > 8) stickTapOff(); else { T.last = e; if (!T.walk) return; } }
+  const R = STK.R; let dx = e.clientX - STK.cx, dy = e.clientY - STK.cy; const m = Math.hypot(dx,dy); if (m > R){ dx *= R/m; dy *= R/m; } const kn = $('#knob'); if (kn) kn.style.transform = `translate(${dx}px,${dy}px)`; touchMove.r = dx/R; touchMove.f = -dy/R; }
+// (the lift's own time stamp says when the finger really came up, so a tap answered late by a busy page is still a tap, as in endPtr)
+function stickEnd(e){ if (e.pointerId !== STK.id) return; const T = STK.tap; stickTapOff(); STK.id = null; STK.owner = null; touchMove.f = touchMove.r = 0; stickHome();
+  if (T && e.type === 'pointerup' && !T.quiet && e.timeStamp - T.ts < HOLD_MS && Math.hypot(e.clientX - T.x, e.clientY - T.y) <= 8){ toastTapped(T.x, T.y); tapAct(e, T.x, T.y, 'free'); } }
 (function(){
   const pad = $('#stick');
   pad.addEventListener('pointerdown', e => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (_) {} stickStart(e, pad); });
