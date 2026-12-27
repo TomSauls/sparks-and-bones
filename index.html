@@ -16945,6 +16945,17 @@ function padCap(els){ const pads = padRects(), shut = new Set();
     if (floor - r.top < 60){ shut.add(e); continue; }
     e.classList.add('padCap'); e.style.maxHeight = Math.floor(floor - r.top) + 'px'; if (had) e.scrollTop = at; }
   return shut; }
+// the hint's bulb has no clear place where the top row's wrapping put it (a row of its own under full boxes, down on the walk stick): it goes to
+// the highest free spot in the top half, clear of the controls and the other boxes, so a hint is always there to tap. It stays put while that
+// spot is good (no hopping as he turns); a world text under it is used only with no other place. False: no free spot at all
+function bulbPlace(E, was, texts, hitR){ const el = E.hs, R = el.getBoundingClientRect(), w = R.width, h = R.height, g = 6;
+  const boxes = padRects().concat([E.gb, E.tb, E.card, E.cr, E.ic, E.tip, E.nm, $('#offLine')].filter(e => e && !e.hidden && e.getClientRects().length && !(e.classList.contains('hudYield') && e !== E.gb && e !== E.card && e !== E.cr) && (e !== E.nm || e.textContent.trim())).map(e => e.getBoundingClientRect()).filter(q => q.width > 2));   // (a top box that has made way for a moment keeps its place)
+  const clear = (x, y) => x >= 4 && x + w <= innerWidth - 4 && y >= 4 && y + h <= innerHeight*.5 && !boxes.some(q => x < q.right + g - 1 && x + w > q.left - g + 1 && y < q.bottom + g - 1 && y + h > q.top - g + 1);
+  const onText = (x, y) => hitR({l:x, t:y, r:x + w, b:y + h}, texts), go = (x, y) => { el.style.translate = (x - R.left) + 'px ' + (y - R.top) + 'px'; return true; };
+  if (was){ const [dx, dy] = was.split(' ').map(v => parseFloat(v) || 0), x = R.left + dx, y = R.top + (dy || 0); if (clear(x, y) && !onText(x, y)) return go(x, y); }
+  const xs = [R.left], ys = [E.top.getBoundingClientRect().top, R.top]; for (const q of boxes){ xs.push(q.right + g, q.left - g - w); ys.push(q.bottom + g); }
+  let best = null, bk = Infinity; for (const x of xs) for (const y of ys) if (clear(x, y)){ const k = (onText(x, y) ? 1e8 : 0) + (y + h)*1e4 + Math.abs(x - R.left); if (k < bk){ bk = k; best = [x, y]; } }
+  return !!best && go(...best); }
 const seenAt = (x, z) => { const y = floorAtWorld(x, z); return [.25, .7, 1.15].some(h => playerSees(x, y + h, z)); };
 // a free spot to land in front of you: just ahead on the trail if you're on it, otherwise wherever you're looking
 function landSpot(TP){
@@ -21083,9 +21094,9 @@ function beatsFrame(dt){
   const af = b.opt.arrowFor; beatArrow((b.t > 700 || reduceMotion || b.opt.still) && (!af || (b.t >= af[0] && b.t < af[1])) ? p : null);
 }
 // an arrow at the side of the screen: "Look!" (it points the way to turn)
-let BEATEL = null;
+let BEATEL = null, BEATP = null;   // (BEATP: what the arrow points at)
 function beatArrow(p){
-  let el = BEATEL; if (!p) p = NEXT_POINT.want; if (!p){ if (el && !el.hidden) el.hidden = true; return; }   // (no story beat: the NEXT green shape's arrow, while it is off the screen: nextPointFrame)
+  let el = BEATEL; if (!p) p = NEXT_POINT.want; BEATP = p; if (!p){ if (el && !el.hidden) el.hidden = true; return; }   // (no story beat: the NEXT green shape's arrow, while it is off the screen: nextPointFrame)
   if (!el){ el = BEATEL = document.createElement('div'); el.id = 'beatArrow'; el.setAttribute('aria-live', 'polite'); el.setAttribute('role', 'button'); document.body.appendChild(el);
     // a tap on "Look!" turns your view that way (you asked: Novice run 8, s0076, he tapped it and nothing happened)
     el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); if (seqStopLookTap()) return; if ((!BEAT.cur || BEAT.cur.seen) && NEXT_POINT.want && NEXT_POINT.look){ hintLook(NEXT_POINT.look, NEXT_POINT.want); if (BEAT.cur){ BEAT.cur.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; } return; } const b = BEAT.cur; if (!b || b.seen || !inFP() || CINE.on) return; b.wait = 0; BEAT.turn = {t:0, yaw:P.yaw, pitch:P.pitch, asked:true}; }); }
@@ -21177,6 +21188,12 @@ function offLineFrame(dt){
     const over = list => list.length ? Math.round(innerHeight - Math.min(...list.map(q => q.top)) + 8) : 0;
     let b = over(boxes); const top = innerHeight - b - me.height;
     if (top < innerHeight*.2 || pads.some(p => across(me, p) && top < p.bottom && innerHeight - b > p.top)) b = over(boxes.concat(pads).filter(q => across(me, q)));
+    // (and never on a green shape: with the touch controls up on a short page its place was on the shape he was told to tap. It goes just
+    // above the shape then; with no room there, it stays)
+    { let at = b ? {left:me.left, right:me.right, top:innerHeight - b - me.height, bottom:innerHeight - b, height:me.height} : me;
+      if (!b && el.style.bottom){ const own = el.style.bottom; el.style.bottom = ''; at = el.getBoundingClientRect(); el.style.bottom = own; }   // (its style sheet's own place, measured)
+      const on = ghostRects().filter(q => q.l < at.right && q.r > at.left && q.t < at.bottom && q.b > at.top);
+      if (on.length){ const up = Math.round(innerHeight - Math.min(...on.map(q => q.t)) + 8); if (innerHeight - up - at.height >= innerHeight*.2) b = up; } }
     { const bt = b ? b + 'px' : ''; if (el.style.bottom !== bt){ el.style.bottom = bt; TF.t = 1e9; } }   // (moved: a toast looks again on the next frame, not 0.1 s on)
   }
   boxUp('offLine');
@@ -21287,7 +21304,9 @@ function placeIdPop(){ const pop = $('#idPop'); if (!pop || pop.hidden) return; 
   if (A.on && inFP() && !$('#hud').hidden && typeof textRectsNow === 'function'){ const r0 = pop.getBoundingClientRect(), w = r0.width, h = r0.height, l = r0.left;   // (picture guard, 05-temple-front, weeks on live: it looked at the ROOM's wall signs only (wallSignRects), and outside a room there are none; the temple's name sign, a plaque or a board are 'sign' to the guard and to the HUD (textRectsNow): the card sat on 'The Monkey' for its twelve seconds)
     const signs = textRectsNow(), hit = y => signs.some(q => q.l < l + w && q.r > l && q.t < y + h && q.b > y);
     if (hit(top)){ const maxT = innerHeight - h - 150; for (let y = top; y <= maxT; y += 10) if (!hit(y)){ top = y; break; } } }
-  pop.style.top = Math.round(top) + 'px'; }
+  pop.style.top = Math.round(top) + 'px';
+  // (never on a green shape he is to click, where a tap on the card is the card's: then just the little one in his hand, as under a card)
+  if (A.on && inFP()){ const c = pop.getBoundingClientRect(); if (ghostRects().some(q => q.l < c.right && q.r > c.left && q.t < c.bottom && q.b > c.top)) pop.hidden = true; } }
 function idCardFrame(){
   const p = A.idPop; if (!p) return;
   { const nw = performance.now(); if (nw - (p.pt || 0) > 100){ p.pt = nw; placeIdPop(); } }   // (the view turns: it looks again a few times a second)
@@ -21611,9 +21630,15 @@ function toastFit(dt){ const t = $('#toast'); if (!t || typeof getComputedStyle 
   const dy = y === null ? TF.dy : Math.round(y - top0); TF.dy = dy; t.style.translate = dy ? '0 ' + dy + 'px' : ''; }
 // the Look! arrow never sits on words being said (bay 34 polish 2: it covered "Dust is instant!"): while the talk box or a toast is under its
 // own place, it stands just above or below, clear of them and of the top boxes; with nowhere clear it waits unseen
+// (and never on what he is to click: at the screen's outer edge a thing counts as "not seen yet", so the arrow came and stood right on the
+// green shape there and took his tap to turn the view. It keeps off every green shape and the point it points at: arrowAims)
+function arrowAims(){ if (!inFP()) return []; const out = ghostRects().map(q => ({left:q.l, top:q.t, right:q.r, bottom:q.b}));
+  if (BEATP){ camera.updateMatrixWorld(); const q = BEATP.clone().project(camera), cr = canvas.getBoundingClientRect(), x = cr.left + (q.x + 1)/2*cr.width, y = cr.top + (1 - q.y)/2*cr.height;
+    if (q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1) out.push({left:x - 12, top:y - 12, right:x + 12, bottom:y + 12}); }
+  return out; }
 function arrowDodge(){ const el = $('#beatArrow'); if (!el) return; if (el.style.top) el.style.top = ''; if (el.style.visibility) el.style.visibility = ''; if (el.hidden) return;
   const rect = e => e && !e.hidden && (e.id !== 'toast' || e.classList.contains('show')) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' ? e.getBoundingClientRect() : null;
-  const says = [$('#dlg'), $('#toast')].map(rect).concat(hintPointBox(), padRects()).filter(Boolean); if (!says.length) return; const a = el.getBoundingClientRect(), h = a.height;
+  const says = [$('#dlg'), $('#toast')].map(rect).concat(hintPointBox(), padRects(), arrowAims()).filter(Boolean); if (!says.length) return; const a = el.getBoundingClientRect(), h = a.height;
   const on = (q, y) => q.left < a.right + 8 && q.right > a.left - 8 && q.top < y + h + 8 && q.bottom > y - 8; if (!says.some(q => on(q, a.top))) return;
   const all = says.concat([$('#goalBox'), $('#card'), $('#crystals'), $('#hintStrip')].map(rect).filter(Boolean));
   const y = all.flatMap(q => [q.top - h - 10, q.bottom + 10]).filter(y => y >= 4 && y + h <= innerHeight - 4 && !all.some(q => on(q, y))).sort((m, n) => Math.abs(m - a.top) - Math.abs(n - a.top))[0];
@@ -24608,8 +24633,10 @@ function hudLayout(){
   { const ic = E.ic || (E.ic = $('#itemCard')); if (ic){ const fits = !vis(ic) || itemCardFit(ic, texts); yieldTo(ic, live && !fits); toastWaits(ic); } }   /* (way24, a2m-wobbly s0116, a2l s0064: the big torch card sat on Test 4's and Test 5's wall signs: it gives way to the world's words too, rule 6b) */   // (and the machines: r9i-wobbly s0011-s0048, the card over the penguin box and the gold penguin)   // (the held part's picture moves up off them, or goes: handFit)
   // (nor do the top boxes reach the touch controls or the foot of the screen: the goal box opened, the Fuel Valves' tall card)
   // (the hint strip is measured at its full size each look: where that reaches them it folds to its bulb and is measured again, so it goes only
-  // while the bulb does not fit either, and comes back once it does: at 667x375 it went as it first came up and never showed again)
-  { const shut = padCap([E.gb, E.tb, E.card, E.cr, E.hs]); if (shut.has(E.hs) && !E.hs.classList.contains('overSign')){ E.hs.classList.add('overSign'); if (!padCap([E.hs]).size) shut.delete(E.hs); }
+  // where the row put it, and a bulb that does not fit there moves to a free spot (bulbPlace): at 667x375 it went and never showed again)
+  { const was = E.hs.style.translate; E.hs.style.translate = '';
+    const shut = padCap([E.gb, E.tb, E.card, E.cr, E.hs]); if (shut.has(E.hs) && !E.hs.classList.contains('overSign')){ E.hs.classList.add('overSign'); if (!padCap([E.hs]).size) shut.delete(E.hs); }
+    E.ic = E.ic || $('#itemCard'); if (shut.has(E.hs) && bulbPlace(E, was, texts, hitR)) shut.delete(E.hs);
     for (const e of [E.gb, E.card, E.cr, E.hs]) if (shut.has(e)) yieldTo(e, true); else if ((e === E.gb || e === E.hs) && e._padShut) yieldTo(e, false);
     for (const e of [E.gb, E.cr, E.hs]) if (e) e._padShut = shut.has(e); }
   // 2b. the talk box stands at the bottom unless his wire or the square he works on is under it: then it stands where fewest of them are
@@ -25909,7 +25936,7 @@ function setHintStrip(head, html){
   if (A.on && A.act === 1 && onSummit()){ const first = (txt.match(/^[^.!?]*[.!?]/) || [txt])[0]; if (first.length >= 12) txt = first; }   // (up on the deck: the first sentence, whole, never cut off mid-way: legs-run14h, s0023, "Any clamp ON: block...")
   if (!txt){ el.hidden = true; A.hintStrip = null; return; }
   A.hintStrip = {ctx:hintCtx(), head, html}; A.hintStripAt = A.clock || 0;
-  el.innerHTML = BULB_SVG + '<span></span>'; el.lastChild.textContent = txt; el.hidden = false; el.classList.remove('overSign'); el._full = null; hintStripFit(); boxUp('hintStrip');
+  el.innerHTML = BULB_SVG + '<span></span>'; el.lastChild.textContent = txt; el.hidden = false; el.classList.remove('overSign'); el.style.translate = ''; el._full = null; hintStripFit(); boxUp('hintStrip');
 }
 // never down into the middle of the screen, where you click the world (Novice run 4: a click on its edge opened the hint again)
 function hintStripFit(){ const el = $('#hintStrip'); if (!el || el.hidden) return; el.classList.remove('one'); if (el.getBoundingClientRect().bottom > window.innerHeight*.4) el.classList.add('one'); }
