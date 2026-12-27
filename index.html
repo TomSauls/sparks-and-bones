@@ -188,6 +188,7 @@ body.cine #objArrow{display:none;}
 #tip{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;max-width:calc(100vw - 32px);padding:6px 12px;background:rgba(20,20,20,.62);color:#fff;font-size:17px;text-shadow:1px 1px 0 #000;border:2px solid rgba(255,255,255,.25);}
 #tip b{color:#ffe36b;font-weight:700;}
 #tip span{white-space:nowrap;}
+#nudgeSaid{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none;}   /* (a nudge the strip shows, for the screen reader only) */
 #tip.nudge{background:rgba(160,20,10,.85);border-color:#ffd84a;}
 @media (max-width:600px){ #tip{font-size:14px;padding:4px 8px;} }
 body.emptyHands #hotbarWrap,body.emptyHands #hand{display:none!important;}
@@ -255,6 +256,7 @@ body.dlgOn #tip{display:none;}
 #toast{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(560px,calc(100vw - 32px));padding:12px 18px;font-size:22px;font-weight:600;text-align:center;opacity:0;transition:none;pointer-events:none;}   /* (no fade: a toast going away half see-through over a sign read as ghost words, novice9b run 2, s0007 / s0031) */
 #toast.top{bottom:auto;top:calc(120px + env(safe-area-inset-top,0px));} #toast.tight{font-size:16px;padding:6px 12px;max-width:min(440px,calc(100vw - 32px));}   /* (release fix 2: toastFit, kept off the next green shape) */
 #toast.show{opacity:1;pointer-events:auto;cursor:pointer;}
+#toast.show.justUp, #achToast.show.justUp, #offLine.justUp:not([hidden]){pointer-events:none;}   /* (toast-tap: a words box that has only just come up never takes the tap he was already making at the world under it, boxUp) */
 #toast.small{font-size:17px!important;padding:6px 10px!important;}
 #toast.show.covered{opacity:0;pointer-events:none;} #toast.show.waitClear{visibility:hidden;pointer-events:none;} #toast.show.overWorld{pointer-events:none;}   /* (511: a caption over the machines never takes his click) */
 body.apeAct:not(.apeTest):not(.dlgOn) #toast{bottom:auto;top:36%;font-size:18px;padding:8px 14px;max-width:min(480px,calc(100vw - 32px));}   /* (outside a test: above the middle, clear of the hint strip under the goal: forest-run15h s0083, fix round 15) */
@@ -748,11 +750,12 @@ body:has(#touchPad:not([hidden])) #itemCard{ bottom:calc(274px + env(safe-area-i
   </div>
   <div id="spotTags" aria-hidden="true"></div>
   <div id="toast" class="panel" role="status" aria-live="polite"></div>
+  <div id="nudgeSaid" role="status" aria-live="polite"></div>
   <div id="hintPoint" hidden aria-hidden="true"><b>&#9650;</b><span></span></div>
   <div id="dlg" class="panel" hidden role="dialog" aria-live="polite"><b id="dlgWho"></b><span id="dlgTxt"></span><span id="dlgWait" hidden aria-hidden="true"><i></i></span><span id="dlgMore" hidden aria-label="next"><svg viewBox="0 0 9 6" shape-rendering="crispEdges" aria-hidden="true"><path fill="#2b1a0c" d="M0 0h9v2H8v1H7v1H6v1H5v1H4V5H3V4H2V3H1V2H0z"/><path fill="#ffd84a" d="M1 1h7v1H7v1H6v1H5v1H4V4H3V3H2V2H1z"/><path fill="#fff6c0" d="M1 1h3v1H2v1H1z"/></svg></span></div>
   <div id="zoneTitle" aria-live="polite"></div>
   <div id="letterbox" aria-hidden="true"><i></i><i></i></div><div id="subtitle" aria-live="polite"></div><button id="cineSkip" class="btn">Skip &#9654;&#9654;</button>
-  <div id="tut" class="panel" hidden><div id="tutPic" hidden></div><div class="tBody"><div class="tStep" id="tutStep"></div><div class="tTxt" id="tutTxt"></div></div><button class="skip" id="tutSkip">skip</button></div>
+  <div id="tut" class="panel" hidden><div id="tutPic" hidden></div><div class="tBody"><div class="tStep" id="tutStep"></div><div class="tTxt" id="tutTxt" aria-live="polite"></div></div><button class="skip" id="tutSkip">skip</button></div>
   <div id="idPop" class="panel" hidden aria-live="polite"><canvas id="idPic" width="192" height="240" class="px"></canvas><div class="idTxt">BAROLD &middot; GUIDE &middot; <b id="idLvl">LEVEL 1</b></div></div>
   <div id="why" class="panel" hidden><button class="gsX" id="whyX" type="button" aria-label="Close" hidden>&#10005;</button><div id="whyHead"></div><div id="whyText"></div><button class="btn" id="whyOk">Got it!</button></div>
   <div id="mapCard" class="panel" hidden><div class="mcHead">Your map is back!</div><canvas id="mapCv" width="320" height="300" aria-label="Your map: the jungle, the crash, the temple, and a banana arrow pointing off the top, up to the stars"></canvas><div class="mcSub">Somebody drew on it... in BANANA.</div></div>
@@ -3455,7 +3458,7 @@ function showToast(msg, warn, ms){ if (!TOAST_ARB.now && msg && A.on && TOAST_AM
   { const now = performance.now(), w = TOAST_HOLD - now; if (w > 0 && now - TOAST_INPUT > 150){ SAID++; setTimeout(() => showToast(msg, warn), w + 20); return; } } SAID++; nudgeNewer(); TOAST_AT = performance.now(); feed('toast', msg); A.toastAt = A.clock || 0; A.toastN = (A.toastN || 0) + 1; A.toastChase = !!(A.on && A.thief && A.thief.phase !== 'hide' && !A.metBarold);
   { const t0 = $('#toast'); if (t0 && t0.classList.contains('show') && t0.textContent === msg){ t0.classList.remove('show'); void t0.offsetWidth; } }   /* (round 15, leo-r14h s0034: the same words again looked like no answer: it pops up anew) */
   { const K = A.keepClear, el = $('#toast'); let top = false; if (K && performance.now() - K.at < 400 && L){ const v = cellPos(...K.cell); v.y = floorAt(...K.cell); camera.updateMatrixWorld(); v.project(camera); top = v.z < 1 && v.y < .1; } if (el) el.classList.toggle('top', top); }   /* (round 13, s0120: "Not touching!" covered the glowing square it named: then it goes up top) */
-  TOAST_ARB.last = [msg, warn, ms]; itemCardHide(true); const t = $('#toast');   /* (one message at a time: a new toast puts the item card away; a novice's long Redstone Dust card hid "The lamp is ON!") */ { const m2 = /^([\s\S]*?)<br><small>([\s\S]*)<\/small>$/.exec(String(msg)); t.textContent = m2 ? m2[1] : msg; if (m2){ t.appendChild(document.createElement('br')); const sm = document.createElement('small'); sm.textContent = m2[2]; t.appendChild(sm); } }   /* (round 29: a toast's "<br><small>...</small>" tail, the hold words, as its own small line; never raw tags) */ t.classList.toggle('warn', !!warn); t.classList.toggle('loud', TOAST_LOUD.test(String(msg))); t.classList.add('show'); clearTimeout(toastT); { let left = ms || Math.min(TOAST_MAX, Math.max(3200, 1400 + String(msg).length*75)); const tick = () => { if (t.classList.contains('covered')) toastClear(); if (!toastUnseen(t) && !(A.on && A.act === APE_ACT && !$('#why').hidden && !$('#hud').hidden)) left -= 250;   /* (card-small round: a line waiting unseen for a clear place keeps its time, as the pop-up does: at 648x432 it ran out before it was ever seen) */ if (left <= 0) return hideToast(); toastT = setTimeout(tick, 250); }; toastT = setTimeout(tick, 250); } placeToast(); try { TF.sg = ''; TF.t = 1e9; toastFit(16); } catch (e) {} }   /* (picture guard, room09-solved-gate-store, 'toast / sign': a toast shown anew has no shift on it until the NEXT frame's fit: for that frame it sat at its natural height, on the wall sign. It is placed in the same call that shows it) */   // (wip/act2-forest round 7, forest-run7 s0095: in the forest a toast's time runs only while no card is up; ms: its own time)
+  TOAST_ARB.last = [msg, warn, ms]; itemCardHide(true); const t = $('#toast'); t.setAttribute('aria-live', nudgeQuiet ? 'off' : 'polite');   /* (one message at a time: a new toast puts the item card away; a novice's long Redstone Dust card hid "The lamp is ON!") */ { const m2 = /^([\s\S]*?)<br><small>([\s\S]*)<\/small>$/.exec(String(msg)); t.textContent = m2 ? m2[1] : msg; if (m2){ t.appendChild(document.createElement('br')); const sm = document.createElement('small'); sm.textContent = m2[2]; t.appendChild(sm); } }   /* (round 29: a toast's "<br><small>...</small>" tail, the hold words, as its own small line; never raw tags) */ t.classList.toggle('warn', !!warn); t.classList.toggle('loud', TOAST_LOUD.test(String(msg))); t.classList.add('show'); clearTimeout(toastT); { let left = ms || Math.min(TOAST_MAX, Math.max(3200, 1400 + String(msg).length*75)); const tick = () => { if (t.classList.contains('covered')) toastClear(); if (!toastUnseen(t) && !(A.on && A.act === APE_ACT && !$('#why').hidden && !$('#hud').hidden)) left -= 250;   /* (card-small round: a line waiting unseen for a clear place keeps its time, as the pop-up does: at 648x432 it ran out before it was ever seen) */ if (left <= 0) return hideToast(); toastT = setTimeout(tick, 250); }; toastT = setTimeout(tick, 250); } placeToast(); try { TF.sg = ''; TF.t = 1e9; toastFit(16); } catch (e) {} boxUp('toast'); }   /* (picture guard, room09-solved-gate-store, 'toast / sign': a toast shown anew has no shift on it until the NEXT frame's fit: for that frame it sat at its natural height, on the wall sign. It is placed in the same call that shows it) */   // (wip/act2-forest round 7, forest-run7 s0095: in the forest a toast's time runs only while no card is up; ms: its own time)
 const TOAST_LOUD = /^(Lost it\? Stand still: the monkey comes back\.|Too thick! Stand still: the monkey comes back\.)$/;   // (Lane L, leo-o7 s0016: "small, faint": the chase's own call to look and listen is big, on gold, and never shrinks)
 const TOAST_MAX = 8000;   // (a caption always fades: legs-run26h, s0031-s0036, a 190-letter one stayed 15 s and came back on every click)
 function hideToast(){ TOAST_HOLD = 0; $('#toast').classList.remove('show'); }
@@ -3463,7 +3466,7 @@ const toastUnseen = t => t.classList.contains('waitClear') || t.classList.contai
 // your next go puts away a line that's been up a while (round 30, quick pass legs-run31h, s0042-s0044: "That square has dust on it..." stayed
 // up over the torch he put down next, and went only when he waited). A held line, and one said just now, stay
 var TOAST_AT = 0;
-function toastStale(){ const t = $('#toast'), now = performance.now(); if (t && t.classList.contains('show') && !toastUnseen(t) && now - TOAST_AT > 600 && now >= TOAST_HOLD) t.classList.remove('show'); }
+function toastStale(){ const t = $('#toast'), now = performance.now(); if (t && t.classList.contains('show') && !toastUnseen(t) && now - TOAST_AT > TAP_GRACE_MS && now >= TOAST_HOLD) t.classList.remove('show'); }
 // (opening fix round 22, leo-r21h s0024-s0026: "Caught it! ...wriggled free" stayed up for several actions after the monkey had gone on): a
 // box said in the chase goes at your next action (a key, a tap, a drag), not after its few seconds
 ['keydown', 'pointerdown'].forEach(ev => addEventListener(ev, e => { if (e.repeat || !A.toastChase) return; const t = $('#toast');
@@ -3479,17 +3482,25 @@ function toastStale(){ const t = $('#toast'), now = performance.now(); if (t && 
 // any other: whatever the game's pick finds under it (anything that answers a click) answers. The game asks `lateTap()` in the few functions
 // that put a part down or take one away, never where a click is sorted out, so nothing clickable needs naming here. What HIS OWN press, key or
 // turn of the view put away leaves nothing behind. A new box whose tap only puts it away belongs in TAP_BOXES (test-tap-toast.js checks)
-const TAP_BOXES = ['itemCard', 'toast', 'offLine', 'achToast'], TAP_GRACE_MS = 700, BOXW = {seen:{}, gone:{}, his:false, view:''}, LATE = {id:null, on:false};   // (id: the late press; on: its tap is being acted on)
+const TAP_BOXES = ['itemCard', 'toast', 'offLine', 'achToast'], TAP_GRACE_MS = 700, BOXW = {seen:{}, gone:{}, up:{}, his:false, view:''}, LATE = {id:null, on:false};   // (id: the late press; on: its tap is being acted on)
 function lateTap(){ return LATE.on; }
 function tapAct(e, x, y, how){ LATE.on = e.pointerId === LATE.id; try { act(x, y, 'use', how); } finally { LATE.on = false; } }
 function tapBoxRect(id){ const e = document.getElementById(id); if (!e || e.hidden || ((id === 'toast' || id === 'achToast') && !e.classList.contains('show'))) return null;
-  const r = e.getBoundingClientRect(); if (r.width < 2) return null; const cs = getComputedStyle(e); return cs.visibility === 'hidden' || (id !== 'offLine' && cs.pointerEvents === 'none') ? null : r; }   // (#offLine lets the press through and act() refuses it by its place)
+  const r = e.getBoundingClientRect(); if (r.width < 2) return null; const c = e.classList, fresh = c.contains('justUp'); if (fresh) c.remove('justUp');   // (a box just up is judged as it will be: its own let-through is not counted)
+  const cs = getComputedStyle(e), out = cs.visibility === 'hidden' || (id !== 'offLine' && cs.pointerEvents === 'none'); if (fresh) c.add('justUp'); return out ? null : r; }   // (#offLine lets the press through and act() refuses it by its place)
+// The other way round (toast-tap): a words box that has only just come up, or jumped or grown here, was not there when he aimed. For
+// TAP_GRACE_MS it takes no tap: the tap is for the world under it, and the box stays up to be read. (The item card only comes up by his own tap.)
+const boxMoved = (p, r) => Math.abs(r.left + r.right - p.left - p.right) > 48 || Math.abs(r.top + r.bottom - p.top - p.bottom) > 48;   // (its middle moved more than 24 px)
+function boxUp(id){ if (id === 'itemCard') return; const e = document.getElementById(id); if (!e){ BOXW.up[id] = null; return; } const now = performance.now(), r = tapBoxRect(id), p = BOXW.up[id]; BOXW.up[id] = r;
+  const grew = !!(p && r) && (r.width - p.width > 48 || r.height - p.height > 48);
+  if (r && (!p || grew || boxMoved(p, r))){ e._upAt = now; e.classList.add('justUp'); if (grew) BOXW.gone[id] = {q:p, at:now}; }   // (grown: a tap where it already was is a LATE one, it builds nothing)
+  else if (e.classList.contains('justUp') && (!r || now - e._upAt >= TAP_GRACE_MS)) e.classList.remove('justUp'); }
 // (the view turned or moved: what jumped or folded then, and the off-screen speaker's strip, followed HIS look, as test-big-button found: the
 // strip went as he faced the speaker, and his click on the red button under its old place was dropped. A box that was really ended still counts)
 const tapBoxEnded = id => { const e = document.getElementById(id); return id !== 'offLine' && (!e || e.hidden || ((id === 'toast' || id === 'achToast') && !e.classList.contains('show'))); };
 function boxesWatch(){ const now = performance.now(), view = [P.x, P.z, P.yaw, P.pitch, cam.theta, cam.phi, cam.r].map(v => v.toFixed(2)).join(), turned = view !== BOXW.view; BOXW.view = view;
-  for (const id of TAP_BOXES){ const p = BOXW.seen[id], r = tapBoxRect(id);
-    if (p && !BOXW.his && (turned ? !r && tapBoxEnded(id) : !r || Math.abs(r.left + r.right - p.left - p.right) > 48 || Math.abs(r.top + r.bottom - p.top - p.bottom) > 48)) BOXW.gone[id] = {q:p, at:now};   // (jumped: its middle moved more than 24 px)
+  for (const id of TAP_BOXES){ boxUp(id); const p = BOXW.seen[id], r = tapBoxRect(id);
+    if (p && !BOXW.his && (turned ? !r && tapBoxEnded(id) : !r || boxMoved(p, r))) BOXW.gone[id] = {q:p, at:now};   // (jumped)
     BOXW.seen[id] = r; }
   BOXW.his = false; }
 // (first-tap round: a host's hello puts the walk-in line away as you come in, and your very first tap, under where it was, put no dust down, with
@@ -4290,7 +4301,13 @@ function updateTip(){
 // Looked at when it is said and again after each HUD layout, which can put the strip away a moment later. Once a nudge)
 // (owed-hint round: a hint still owed never takes a newer line's place. A toast, a talk line, a What-card or the item card that goes up after it
 // ends the debt: the hint was on the strip, and the newer line is the one showing and read out. A hint waiting on a held toast is checked again)
-let nudgeOwed = false, nudgeN = 0;
+// (strip-spoken round: the strip is not read out, so a nudge it does show is put in a hidden read-out box (#nudgeSaid), after the HUD has had a
+// moment to settle. A newer line ends one still waiting, and a nudge said there is not read out again if the strip then goes and it moves to #toast)
+let nudgeOwed = false, nudgeN = 0, nudgeSpoken = -1, nudgeQuiet = false, nudgeSayT = 0;
+function nudgeSpeak(){ const n = nudgeN, el = $('#nudgeSaid'); if (!el) return; el.textContent = ''; clearTimeout(nudgeSayT);
+  nudgeSayT = setTimeout(() => { const words = nudgeMsg.replace(/<[^>]+>/g, ''), t = $('#toast');
+    if (n !== nudgeN || !tipSeen() || (t.classList.contains('show') && t.textContent === words)) return;   // (replaced, moved to the line, or already a line)
+    el.textContent = words; nudgeSpoken = n; }, 150); }
 function nudgeNewer(){ nudgeOwed = false; nudgeN++; }
 function tipSeen(){ const el = $('#tip'), s = el && el.querySelector('span'); if (!s || el.hidden || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false;
   const r = s.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2; return r.width > 2 && x > 0 && y > 0 && x < innerWidth && y < innerHeight && el.contains(document.elementFromPoint(x, y)); }
@@ -4298,10 +4315,10 @@ function nudgeReach(){ if (!nudgeOwed || performance.now() >= nudgeUntil || $('#
   const t = $('#toast'); if (t.classList.contains('show') && !toastUnseen(t) && t.textContent === nudgeMsg.replace(/<[^>]+>/g, '')) return;   // (said as a line already: once is enough)
   const msg = nudgeMsg, n = nudgeN, say = () => { if (n !== nudgeN) return;
     const w = TOAST_HOLD - performance.now(); if (w > 0 && performance.now() - TOAST_INPUT > 150){ setTimeout(say, w + 20); return; }   // (a held line stays its time: waited for here, so a newer line can still end the hint)
-    TOAST_ARB.now = true; try { showToast(msg); } finally { TOAST_ARB.now = false; }
+    TOAST_ARB.now = true; nudgeQuiet = nudgeSpoken === n; try { showToast(msg); } finally { TOAST_ARB.now = false; nudgeQuiet = false; }
     TF.said = t.textContent; TF.since = performance.now() - 3000; };   // (it answers a tap: with no clear height it takes a free spot now, not after 2.5 s unseen)
   say(); }
-function nudge(msg){ SAID++; nudgeNewer(); nudgeMsg = msg; nudgeUntil = performance.now() + 3500; nudgeOwed = true; updateTip(); nudgeReach(); }
+function nudge(msg){ SAID++; nudgeNewer(); nudgeMsg = msg; nudgeUntil = performance.now() + 3500; nudgeOwed = true; updateTip(); nudgeReach(); nudgeSpeak(); }
 function refreshViewUI(){
   terrainRoot.children.forEach(m => { if (m.userData.roof) m.visible = viewFP; });
   setTimeout(updateTip, 0);
@@ -4405,7 +4422,7 @@ function dragTurn(dx, dy){
 // is the world (the canvas) what's under this point on the screen? A box, a card, a button or the hotbar there takes the tap instead
 // (tester MAYA: taps meant for Barold's talk box reached the dust under it)
 // a tap on a toast's words (the toast lets taps through: it can sit mid-screen, over what you are building) also puts the toast away
-function toastTapped(x, y){ const t = $('#toast'); if (!lastTouch || !t || !t.classList.contains('show')) return; const r = t.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) hideToast(); }
+function toastTapped(x, y){ const t = $('#toast'); if (!lastTouch || !t || !t.classList.contains('show') || t.classList.contains('justUp')) return; const r = t.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) hideToast(); }
 const onWorld = (x, y) => { const el = document.elementFromPoint(x, y); return !el || el === canvas; };
 // (integration: a tap is refused only when something came up over its point between the press and the lift, MAYA's talk box; a press
 // the world already took, under the goal box or a button's edge, keeps its click: the Legs' every-click-answers tests, wip/finale. A tap ON a
@@ -5421,7 +5438,7 @@ function actOnce(cx, cy, mode, how){
   if (DLG.on && !dlgThrough()){ if (A.on && A.act === APE_ACT && mode === 'use' && !CINE.on && !A.apeCine && dlgFinish()){ const lv = inFP() ? leverOnRay(cx, cy, pick(cx, cy)) : null; if (lv && interact(lv)){ syncVisuals(); return; } if (inFP() && !DLG.on && !asking && ghostClickThrough(cx, cy)) return; tapQuiet(); if (!DLG.on) showToast(TALK_CLOSED, false, 2600); return; } dlgAdvance(); if (!DLG.on) tapQuiet(); return; }   // (forest fix round 11: in the forest a click on the world finishes the talk)   // (a click ON a lever while someone talks: the talk ends AND the lever flips, forest-run18h s0036; fix round 18)
   if (mode === 'use' || mode === 'break'){ BOXW.his = true; itemCardHide(); toastStale(); }   // (round 30, legs-run31h s0038 / s0043: the item card goes on a click on the world; an old line goes on your next go, never stays over what you do next)
   if (A.gRide){ rideTap(cx, cy); return; }   // Act 3's ghost train ride
-  { const ol = $('#offLine'); if (mode === 'use' && ol && !ol.hidden){ const r = ol.getBoundingClientRect(); if (cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8){ tapQuiet(); return; } } }   // (a tap on the strip of someone's line is for the strip, never the floor under it: forest-run20h step 10 put dust down through it. Fix round 20)
+  { const ol = $('#offLine'); if (mode === 'use' && ol && !ol.hidden && !ol.classList.contains('justUp')){ const r = ol.getBoundingClientRect(); if (cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8){ tapQuiet(); return; } } }   // (a tap on the strip of someone's line is for the strip, never the floor under it: forest-run20h step 10 put dust down through it. Fix round 20)
   if (mode === 'use' && $('#why').hidden && partyDialTap(cx, cy)) return;   // room 12's PARTY POWER button
   if (mode === 'use' && !asking && A.on && oneSpotClick(cx, cy)) return;   // (before a cart or rail in front takes it: see oneSpotClick; and before a name tag: a5r503 test, the LEVER tag over the sticky piston's shape took the click and flipped the lever)
   if (mode === 'use' && !asking && spotTagTap(cx, cy)) return;   // a PUT IT HERE / TAP HERE label: as if you tapped its spot
@@ -21153,6 +21170,7 @@ function offLineFrame(dt){
     if (top < innerHeight*.2 || pads.some(p => across(me, p) && top < p.bottom && innerHeight - b > p.top)) b = over(boxes.concat(pads).filter(q => across(me, q)));
     { const bt = b ? b + 'px' : ''; if (el.style.bottom !== bt){ el.style.bottom = bt; TF.t = 1e9; } }   // (moved: a toast looks again on the next frame, not 0.1 s on)
   }
+  boxUp('offLine');
   best.T.stripMs = (best.T.stripMs || 0) + dt; if (best.T.stripMs >= Math.min(1500, READ_MS(best.T.n)*.4)) best.T.missOk = true;
 }
 function bubbleMissCheck(b){ const T = b.userData.type; if (!T || T.missOk || T.logged) return; T.logged = true; BEAT.missed.push({t:Math.round(A.clock || 0), text:T.text, who:T.who || null, flavour:!!(T.flavour || !T.who), superseded:!!T.superseded, seenMs:Math.round(T.seenMs || 0)}); if (BEAT.missed.length > 400) BEAT.missed.shift(); }
@@ -28331,7 +28349,7 @@ function achShowNext(){
   el.innerHTML = `<div class="achI">${achIconHTML(d.gate ? 'gate:' + d.gate : d.icon)}</div><div class="achW"><div class="achH">ACHIEVEMENT!</div><div class="achNm"></div><div class="achL"></div></div>`;
   el.querySelector('.achNm').textContent = d.name; el.querySelector('.achL').textContent = d.line || '';
   feed('toast', 'ACHIEVEMENT! ' + d.name + (d.line ? ': ' + d.line : ''));
-  el.style.top = ''; el._top0 = null; el._wait = 0; achPlace(el); void el.offsetWidth; el.classList.add('show'); el._out = 0; achFollow(el); try { sfx.chime(); } catch (e) {}
+  el.style.top = ''; el._top0 = null; el._wait = 0; achPlace(el); void el.offsetWidth; el.classList.add('show'); boxUp('achToast'); el._out = 0; achFollow(el); try { sfx.chime(); } catch (e) {}
   // (forest fix round 6, forest-run6 s0096: the Show-off sticker sat on the Gate Card that came up after it: while a card is up in the
   // adventure the sticker hides, and its time only runs while it can be seen)
   let left = Math.max(4200, 2200 + (d.name.length + (d.line || '').length)*45); const gen = ACHG; const tick = () => { if (gen !== ACHG) return; if (!(A.on && !$('#why').hidden) && (!el.classList.contains('waitSign') || (el._wait = (el._wait || 0) + 250) > 8000)) left -= 250;   /* (its time stands still while it waits for a clear height, 8 s at most, as the area title) */ if (left > 0) return setTimeout(tick, 250);
