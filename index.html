@@ -220,7 +220,6 @@ body.emptyHands #hotbarWrap,body.emptyHands #hand{display:none!important;}
 @keyframes slotNeed{from{box-shadow:0 0 0 2px #ffd84a}to{box-shadow:0 0 0 5px #ffd84a,0 0 14px 6px #ffd84a}}   /* a locked part picked: the parts this room DOES use glow (legs-run26h) */
 .slot.sel{border:4px solid #ffd34a;box-shadow:0 0 0 2px #000,inset 0 0 0 2px #000,0 0 12px 5px rgba(255,211,74,.9);background:rgba(255,236,160,.8);z-index:1;}   /* (Lane E, leo-room10 s0020: "which item is in my hand is only shown as a small name": he put a second lever down meaning dust. The part in your hand is a gold, glowing slot now, not a thin white frame) */
 #dlg{position:absolute;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(640px,calc(100vw - 24px));padding:12px 16px 14px;font-size:21px;line-height:1.3;z-index:30;cursor:pointer;pointer-events:auto;}
-#dlg.fresh{pointer-events:none;}
 #dlgWho{display:block;color:#7a120a;font-size:16px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px;}
 #goalBox{transition:none;}
 #goalBox.overSign:not(.open){visibility:hidden;pointer-events:none;} #hintStrip.overSign{flex:0 0 auto;width:auto;max-width:none;} #hintStrip.overSign span{display:none;} #card.overLamp > :not(h3){display:none !important;} #card.overLamp h3{margin-bottom:0;}
@@ -256,7 +255,7 @@ body.dlgOn #tip{display:none;}
 #toast{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(560px,calc(100vw - 32px));padding:12px 18px;font-size:22px;font-weight:600;text-align:center;opacity:0;transition:none;pointer-events:none;}   /* (no fade: a toast going away half see-through over a sign read as ghost words, novice9b run 2, s0007 / s0031) */
 #toast.top{bottom:auto;top:calc(120px + env(safe-area-inset-top,0px));} #toast.tight{font-size:16px;padding:6px 12px;max-width:min(440px,calc(100vw - 32px));}   /* (release fix 2: toastFit, kept off the next green shape) */
 #toast.show{opacity:1;pointer-events:auto;cursor:pointer;}
-#toast.show.justUp, #achToast.show.justUp, #offLine.justUp:not([hidden]){pointer-events:none;}   /* (toast-tap: a words box that has only just come up never takes the tap he was already making at the world under it, boxUp) */
+#toast.show.justUp, #achToast.show.justUp, #offLine.justUp:not([hidden]), #dlg.justUp, #why.justUp, #hintStrip.justUp, #mapCard.justUp, #idPop.justUp{pointer-events:none;}   /* (toast-tap: a words box that has only just come up never takes the tap he was already making at the world under it, boxUp) */
 #toast.small{font-size:17px!important;padding:6px 10px!important;}
 #toast.show.covered{opacity:0;pointer-events:none;} #toast.show.waitClear{visibility:hidden;pointer-events:none;} #toast.show.overWorld{pointer-events:none;}   /* (511: a caption over the machines never takes his click) */
 body.apeAct:not(.apeTest):not(.dlgOn) #toast{bottom:auto;top:36%;font-size:18px;padding:8px 14px;max-width:min(480px,calc(100vw - 32px));}   /* (outside a test: above the middle, clear of the hint strip under the goal: forest-run15h s0083, fix round 15) */
@@ -300,6 +299,7 @@ body.apeTest #why.gsIn:has(.gs){max-height:calc(100% - 150px - env(safe-area-ins
 #whyOk:disabled{pointer-events:none;cursor:default;opacity:.7;background-image:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,.3));background-repeat:no-repeat;background-size:0% 100%;animation:cardArm .6s linear forwards;}   /* arming: a soft fill sweeps across, then it works */
 @keyframes cardArm{to{background-size:100% 100%}}
 #why.arming button{pointer-events:none;} #why.arming .gsX{pointer-events:auto;}
+#why.justUp button, #why.justUp summary{pointer-events:auto;}   /* (card-tap: a card just come up lets a tap through, but not through its buttons: nothing is pressed, and nothing is put down under a button) */
 body:has(#why.gcTall:not([hidden])) #top > :not(#crystals){visibility:hidden !important;}
 #why #whyX{position:sticky;top:-8px;align-self:flex-end;flex:0 0 auto;margin:-8px -8px -44px 0;z-index:4;} #why.gcard #whyHead{position:sticky;top:-8px;z-index:3;background:#fbf3dc;padding-right:40px;box-shadow:0 4px 4px -2px #fbf3dc;}   /* (a2f s0147, a2g s0145: a Gate Card's close and its title stay in sight however it scrolls) */
 #why.moreDn.tight.quiz .gq::before, #why.moreDn.tight:not(.quiz) #whyOk::before{content:'\25BC';position:absolute;right:6px;top:-26px;width:22px;height:22px;line-height:22px;text-align:center;font-size:14px;color:#fff;background:#9a7a3a;border-radius:50%;pointer-events:none;animation:cueBob 1.2s ease-in-out infinite;}   /* (a2f s0149: more to see further down) */
@@ -2942,7 +2942,7 @@ $('#whyOk').addEventListener('click', () => { closeCard(); });
 // first 350 ms still does nothing (a double tap, or the tap that closed the last thing, can't skip a card or pick an answer)
 const CARD_EARLY_MS = 350;
 document.addEventListener('pointerdown', e => {
-  const w = $('#why'), ok = $('#whyOk'); if (w.hidden || cardArmed() || performance.now() - cardArmT < CARD_EARLY_MS) return;
+  const w = $('#why'), ok = $('#whyOk'); if (w.hidden || cardArmed() || performance.now() - cardArmT < CARD_EARLY_MS || w.classList.contains('justUp')) return;
   const armT = cardArmT, wait = Math.max(0, cardArmMs - (performance.now() - cardArmT)) + 30, inR = el => { if (!el || el.hidden) return false; const rc = el.getBoundingClientRect(); return rc.width > 0 && e.clientX >= rc.left && e.clientX <= rc.right && e.clientY >= rc.top && e.clientY <= rc.bottom; };
   const ans = [...w.querySelectorAll('.gqO')].find(inR);
   if (ans){ setTimeout(() => { if (cardArmT === armT && !w.hidden && !ans.disabled) quizPick(ans); }, wait); return; }
@@ -2950,6 +2950,11 @@ document.addEventListener('pointerdown', e => {
   if (pq){ setTimeout(() => { if (cardArmT === armT && !w.hidden) pq.click(); }, wait); return; }
   if (inR(ok)){ ok.classList.add('early'); setTimeout(() => { ok.classList.remove('early'); if (cardArmT === armT && !w.hidden) closeCard(); }, wait); }
 }, true);
+// (card-tap: the button rule for a card that has only just come up, boxUp: a press that started then presses nothing, Got it!, an answer,
+// a map button or the X. He was aiming at what was there before. A key, the controller and a later tap are as before)
+let cardPressEarly = false;
+$('#why').addEventListener('pointerdown', () => { cardPressEarly = $('#why').classList.contains('justUp'); }, true);
+$('#why').addEventListener('click', e => { const early = cardPressEarly && e.detail > 0; cardPressEarly = false; if (early){ e.stopPropagation(); e.preventDefault(); } }, true);
 $('#why').addEventListener('pointerdown', e => { if (e.target && e.target.closest && e.target.closest('.gsX')) return; if (GS.playing && GS.skip && $('#why .gs')) GS.skip(); });
 $('#why').addEventListener('click', e => { if (!(e.target && e.target.closest && e.target.closest('.gsX'))) return; e.stopPropagation(); gsEscEnd(); cardArmT = 0; const ok = $('#whyOk'); if (ok){ ok.disabled = false; ok.click(); } });   // (the Gate Show's close: the show ends and the card goes, as Got it! would; forest fix round 25)   // (a tap on a playing Gate Show plays its next row now)
 // a tap on Got it! while it is still arming (pale) is kept, and the card closes the moment it arms (run 2: the first Got it! was pale
@@ -2990,7 +2995,7 @@ function showCard(head, html){
   if (head !== 'What is this?' && head !== 'Grass') document.body.classList.remove('askOver');   // (round 30: only the What? card shows over Barold's talk)
   const quiz = html.includes('class="gq"'); w.dataset.hctx = A.on && /^Hint/.test(head) ? hintCtx() : '';
   feed('card', head + ': ' + html); $('#whyHead').textContent = ''; String(head).split(/(\d+)/).forEach((t, i) => { if (!t) return; if (i % 2){ const n = document.createElement('span'); n.className = 'num'; n.textContent = t; $('#whyHead').appendChild(n); } else $('#whyHead').appendChild(document.createTextNode(t)); });   /* (a card's number in the plain font: round 27, quick pass legs-run28h, s0048, the pixel font's "Hint 2" read as "Hint 8") */ $('#whyText').innerHTML = html; $('#whyOk').textContent = padMode ? 'Got it! (' + PN(padOK()) + ')' : locked ? 'Got it! (click)' : 'Got it!';
-  w.classList.toggle('quiz', quiz); w.classList.toggle('gcard', quiz); $('#whyX').hidden = !quiz; $('#whyOk').hidden = quiz || html.includes('class="pq"');   /* (the test machine's what-if: its answers ON / OFF are the buttons, no Got it! beside them: quick pass legs-run26h, s0028-s0029) */ w.hidden = false; w.scrollTop = 0; nudgeNewer();
+  w.classList.toggle('quiz', quiz); w.classList.toggle('gcard', quiz); $('#whyX').hidden = !quiz; $('#whyOk').hidden = quiz || html.includes('class="pq"');   /* (the test machine's what-if: its answers ON / OFF are the buttons, no Got it! beside them: quick pass legs-run26h, s0028-s0029) */ if (w.hidden) BOXW.up.why = null;   /* (a card coming up, not one swapped in place: boxUp counts its 0.7 s from now) */ w.hidden = false; w.scrollTop = 0; nudgeNewer();
   { const watch = /^Watch me/.test(head); w.classList.toggle('watch', watch); let right = false;   // (to the side of the screen away from the thing to watch)
     if (watch && WATCH_AT){ const p = beatPos(WATCH_AT); if (p){ camera.updateMatrixWorld(); right = p.clone().project(camera).x < 0; } }
     w.classList.toggle('wr', right); }
@@ -3003,8 +3008,9 @@ function showCard(head, html){
   w.classList.add('arming'); const armT = cardArmT; setTimeout(() => { if (cardArmT === armT) w.classList.remove('arming'); }, cardArmMs);   // every button on it (answers, Back to the menu...) waits too
   if (quiz && locked) try { document.exitPointerLock(); } catch (_) {}   // let the mouse reach the answers
   w.classList.toggle('gshow', html.includes('class="gs"')); if (html.includes('class="gs"')) gsRun();   // the Gate Show plays its rows before Got it! appears
+  boxUp('why');
 }
-function closeCard(){ if (!cardArmed() || $('#why').hidden || (GS.playing && $('#why .gs'))) return false; if (typeof TOAST_ARB !== 'undefined') TOAST_ARB.cardEnd = A.clock || 0; const head = $('#whyHead').textContent, wasShow = !!$('#why .gs'); $('#why').hidden = true; document.body.classList.remove('askOver'); sfx.click(); tapQuiet(); focusWorld(); bubbleWaitDone(); if (/^Hint/.test(head) && !TOPB.hintOut && !TOPB.deckOut && !topHintOut()) hintAlone();   /* (the forest's lightbulb is out already: the row stays tucked, forest fix round 13) */   /* (a hint card closed: the lightbulb comes back out for a moment, for "press the lightbulb again") */   // (a Gate Show still playing holds only its own card)
+function closeCard(){ if (!cardArmed() || $('#why').hidden || (GS.playing && $('#why .gs'))) return false; if (typeof TOAST_ARB !== 'undefined') TOAST_ARB.cardEnd = A.clock || 0; const head = $('#whyHead').textContent, wasShow = !!$('#why .gs'); $('#why').hidden = true; boxUp('why'); document.body.classList.remove('askOver');   /* (boxUp: the next card waiting is a new one) */ sfx.click(); tapQuiet(); focusWorld(); bubbleWaitDone(); if (/^Hint/.test(head) && !TOPB.hintOut && !TOPB.deckOut && !topHintOut()) hintAlone();   /* (the forest's lightbulb is out already: the row stays tucked, forest fix round 13) */   /* (a hint card closed: the lightbulb comes back out for a moment, for "press the lightbulb again") */   // (a Gate Show still playing holds only its own card)
   if (wasShow && GS.then){ const fn = GS.then; GS.then = null; setTimeout(fn, 300); }   // the Gate Show's room says hello once it's been watched
   if (asking && (head === 'What is this?' || head === 'Grass')) toggleAsk(false);   // the What? tool goes off once its card is read (re-run 2's c12: "? What?" stayed lit after Got it!)
   return true; }
@@ -3490,15 +3496,20 @@ function tapBoxRect(id){ const e = document.getElementById(id); if (!e || e.hidd
   const cs = getComputedStyle(e), out = cs.visibility === 'hidden' || (id !== 'offLine' && cs.pointerEvents === 'none'); if (fresh) c.add('justUp'); return out ? null : r; }   // (#offLine lets the press through and act() refuses it by its place)
 // The other way round (toast-tap): a words box that has only just come up, or jumped or grown here, was not there when he aimed. For
 // TAP_GRACE_MS it takes no tap: the tap is for the world under it, and the box stays up to be read. (The item card only comes up by his own tap.)
+// UP_BOXES follow this too (card-tap): the talk box, the Hint / What? card, the hint strip, the map and ID cards. A talk box that HAS to be
+// tapped on (not soft, no host's hello) is left out: a tap anywhere moves the story on, so there is nothing under it to reach. For these, what
+// HIS OWN tap changes in a box already up (the next line, a quiz's answer) is not a box come up, and a box that only settles in its first 0.7 s keeps its clock
+const UP_BOXES = ['dlg', 'why', 'hintStrip', 'mapCard', 'idPop'];
 const boxMoved = (p, r) => Math.abs(r.left + r.right - p.left - p.right) > 48 || Math.abs(r.top + r.bottom - p.top - p.bottom) > 48;   // (its middle moved more than 24 px)
-function boxUp(id){ if (id === 'itemCard') return; const e = document.getElementById(id); if (!e){ BOXW.up[id] = null; return; } const now = performance.now(), r = tapBoxRect(id), p = BOXW.up[id]; BOXW.up[id] = r;
+function boxUp(id){ if (id === 'itemCard') return; const e = document.getElementById(id); if (!e){ BOXW.up[id] = null; return; } if (id === 'dlg' && !dlgThrough()){ e.classList.remove('justUp'); BOXW.up[id] = null; return; } const now = performance.now(), r = tapBoxRect(id), p = BOXW.up[id]; BOXW.up[id] = r;
   const grew = !!(p && r) && (r.width - p.width > 48 || r.height - p.height > 48);
-  if (r && (!p || grew || boxMoved(p, r))){ e._upAt = now; e.classList.add('justUp'); if (grew) BOXW.gone[id] = {q:p, at:now}; }   // (grown: a tap where it already was is a LATE one, it builds nothing)
+  if (r && (!p || ((grew || boxMoved(p, r)) && !(BOXW.his && UP_BOXES.includes(id))))){ if (!(UP_BOXES.includes(id) && e.classList.contains('justUp'))) e._upAt = now; e.classList.add('justUp'); if (grew) BOXW.gone[id] = {q:p, at:now}; }   // (grown: a tap where it already was is a LATE one, it builds nothing)
   else if (e.classList.contains('justUp') && (!r || now - e._upAt >= TAP_GRACE_MS)) e.classList.remove('justUp'); }
 // (the view turned or moved: what jumped or folded then, and the off-screen speaker's strip, followed HIS look, as test-big-button found: the
 // strip went as he faced the speaker, and his click on the red button under its old place was dropped. A box that was really ended still counts)
 const tapBoxEnded = id => { const e = document.getElementById(id); return id !== 'offLine' && (!e || e.hidden || ((id === 'toast' || id === 'achToast') && !e.classList.contains('show'))); };
 function boxesWatch(){ const now = performance.now(), view = [P.x, P.z, P.yaw, P.pitch, cam.theta, cam.phi, cam.r].map(v => v.toFixed(2)).join(), turned = view !== BOXW.view; BOXW.view = view;
+  UP_BOXES.forEach(boxUp);
   for (const id of TAP_BOXES){ boxUp(id); const p = BOXW.seen[id], r = tapBoxRect(id);
     if (p && !BOXW.his && (turned ? !r && tapBoxEnded(id) : !r || boxMoved(p, r))) BOXW.gone[id] = {q:p, at:now};   // (jumped)
     BOXW.seen[id] = r; }
@@ -20961,7 +20972,7 @@ function dlgStart(lines, done, why){ toastYield();   // (an opening line that wa
   if (lines.room) DLG.wait = DLG.wait.filter(w => !w[0].room);   // Barold's hello for a room you've already left is stale: the new one replaces it
   if (DLG.on && (DLG.hello || (DLG.q && DLG.q.hold) || (lines.room && DLG.q && DLG.q.room) || (DLG.why && !(A.rt && A.rt.room === DLG.why)))) dlgCancel();   // a hello (a ride's; Barold's room hello to the next room's), or a demo you walked away from, gives way
   if (DLG.on){ DLG.wait.push([lines, done, why]); return; }   // someone's still talking: this one goes next
-  DLG.on = true; DLG.q = lines; DLG.i = 0; DLG.done = done; DLG.hello = 0; DLG.why = why || null; DLG.undo = null; dlgShow(); document.body.classList.add('dlgOn'); placeToast(); }   // (the talk moves a caption's own place (body.dlgOn): it is fitted again in the same call, or for a frame it kept its old shift, over the square he needs: test-picture-guard 8, room 9 door at 960x540)
+  DLG.on = true; DLG.q = lines; DLG.i = 0; DLG.done = done; DLG.hello = 0; DLG.why = why || null; DLG.undo = null; dlgShow(); document.body.classList.add('dlgOn'); placeToast(); boxUp('dlg'); }   // (boxUp: a soft box just come up never takes the tap he was making at the world, fix round 1 and forest-run7b step 202)   // (the talk moves a caption's own place (body.dlgOn): it is fitted again in the same call, or for a frame it kept its old shift, over the square he needs: test-picture-guard 8, room 9 door at 960x540)
 function dlgEnd(){ if (DLG.on) DLG.endAt = A.clock || 0; { const el = $('#dlg'); if (el && !el.hidden){ const q = el.getBoundingClientRect(); if (q.width) DLG.gone = {l:q.left, t:q.top, r:q.right, b:q.bottom, at:performance.now()}; } } DLG.on = false; DLG.done = null; DLG.hello = 0; DLG.why = DLG.undo = null; $('#dlg').hidden = true; dlgNudge(false); document.body.classList.remove('dlgOn'); placeToast(); bubbleWaitDone(); }   // close it without running its done step (placeToast: the caption's own place moves back, as in dlgShow)
 // stop talking NOW (menu, new act, walked out of a demo): no done step, the demo's levers go back, your view is yours again. all: drop the queue too
 function dlgCancel(all){ const u = DLG.on && DLG.undo; dlgEnd(); u && u(); whyFocus(null); if (all){ DLG.wait = []; A.whyAt = null; } else dlgNext(); }
@@ -20983,9 +20994,7 @@ function dlgAdvance(force){ if (!DLG.on) return false; if (DLG.shown < DLG.words
   if (!force && !dlgReady()){ const w = $('#dlgWait'); if (w && !w.hidden){ w.classList.remove('nope'); void w.offsetWidth; w.classList.add('nope'); } return true; }   // (an eaten press: the bar gives a little shake, "not yet")   // (too soon: the press is eaten, so it doesn't build or jump either. Not kept: Tom's mashing rule, test-lever. Run 2's "two taps" was the opening film's lines: cineTap keeps them)
   if (beatWaiting()){ beatOffer(); return true; }
   DLG.i++; if (DLG.i >= DLG.q.length){ const d = DLG.done; dlgEnd(); d && d(); dlgNext(); return true; } dlgShow(); return true; }
-function dlgFrame(dt){ const dl = $('#dlg'); if (!DLG.on){ if (dl.classList.contains('fresh')) dl.classList.remove('fresh'); if (DLG.held && $('#why').hidden && !CARDQ.length){ DLG.held = false; dlgNext(); } return; } DLG.t += dt; DLG.age = (DLG.age || 0) + dt;
-  { const fr = dlgThrough() && DLG.age < 400 && performance.now() - (DLG.shownAt || 0) < 400;   // (real time too: forest fix round 7, forest-run7b step 202: a tap ON Barold's Free Build box, seconds after it came up, went through and placed dust)
-    if (dl.classList.contains('fresh') !== fr) dl.classList.toggle('fresh', fr); }   // (a soft box that has just come up lets a click through to the world: it popped up under the tester's build click in Free Build and ate it, fix round 1)
+function dlgFrame(dt){ if (!DLG.on){ if (DLG.held && $('#why').hidden && !CARDQ.length){ DLG.held = false; dlgNext(); } return; } DLG.t += dt; DLG.age = (DLG.age || 0) + dt;
   if (DLG.shown >= DLG.words.length && $('#dlgMore').hidden && (dlgReady() || ($('#dlgWait') && $('#dlgWait').hidden))) dlgMoreSet();   // (it can be moved on now: the arrow takes the bar's place)
   if (DLG.shown < DLG.words.length){ const want = dlgSentEnd(DLG.words, Math.min(DLG.words.length, 1 + Math.floor(DLG.t / TYPE_MS))); if (want !== DLG.shown){ DLG.shown = want; $('#dlgTxt').textContent = DLG.words.slice(0, want).join(' '); } if (DLG.shown >= DLG.words.length){ dlgMoreSet(); DLG.t = 0; } }
   else if (DLG.q.hold && A.act === 1 && !A.solved.size){ if (DLG.t > READ_MS(DLG.words.length) && !$('#dlg').classList.contains('nudge')) dlgNudge(true); }   // the opening's important lines wait for you: still there after a good read? the box bounces and says how to clear it
@@ -21270,7 +21279,7 @@ function showIdCard(level, ms){
   const pop = $('#idPop'), m = A.monkey; if (!pop) return;
   const pic = $('#idPic'); if (!pic.dataset.drawn){ const g = pic.getContext('2d'); g.imageSmoothingEnabled = false; drawYoung(g, 0, 0, pic.width/24); pic.dataset.drawn = 1; }
   $('#idLvl').textContent = 'LEVEL ' + level; pop.hidden = !$('#why').hidden && !$('#hud').hidden; feed('card', 'BAROLD · GUIDE · LEVEL ' + level);   // a card is up: just the little one in his hand this time
-  A.idPop = {until:(A.clock || 0) + (ms || 6000), dlg:DLG.on ? DLG.i : -1}; placeIdPop();
+  A.idPop = {until:(A.clock || 0) + (ms || 6000), dlg:DLG.on ? DLG.i : -1}; placeIdPop(); boxUp('idPop');
   if (m){ let c = m.userData.idCard; if (!c){ c = new THREE.Mesh(new THREE.PlaneGeometry(.3, .38), new THREE.MeshBasicMaterial({map:pixTex(youngCanvas(4)), side:THREE.DoubleSide})); c.position.set(.42, 1.4, .3); c.raycast = () => {}; m.add(c); m.userData.idCard = c; } c.visible = true; }
 }
 function hideIdCard(){ const pop = $('#idPop'); if (pop) pop.hidden = true; A.idPop = null; if (A.monkey && A.monkey.userData.idCard) A.monkey.userData.idCard.visible = false; }
@@ -21862,7 +21871,7 @@ function whyCamApply(s){ const W = A.whyCam; if (!W) return; if (!DLG.on || !A.o
 function captainHello(r){
   if (!A.on || DLG.on || !A.rt || A.rt.room !== r || A.solved.has(r.id)) return;
   (A.helloSeen = A.helloSeen || new Set()).add(r.id);
-  dlgStart([[r.host || 'Captain', r.hello]]); DLG.hello = r.id;
+  dlgStart([[r.host || 'Captain', r.hello]]); DLG.hello = r.id; boxUp('dlg');
   boxesForget();
 }
 // turn the player's head towards a part and make it glow, so the demo is never missed
@@ -23662,7 +23671,7 @@ function drawMapCard(cv){
   [[29, 1], [28, 1], [30, 1], [29, 0], [29, 2]].forEach(([c, r]) => px(c, r, '#fff6b0'));   // the star it points at
   [[26, 22], [29, 24]].forEach(([c, r]) => { px(c, r, '#e8c23a', 2, 2); px(c - 1, r - 1, '#e8c23a'); px(c + 1, r - 1.6, '#e8c23a'); px(c + 2, r - 1, '#e8c23a'); });   // banana-y paw prints
 }
-function mapCard(on){ const el = $('#mapCard'); if (!el) return; if (on && !el.dataset.drawn){ drawMapCard($('#mapCv')); el.dataset.drawn = '1'; } el.hidden = !on; if (on) feed('card', 'Your map is back! A banana arrow points up to the stars.'); }
+function mapCard(on){ const el = $('#mapCard'); if (!el) return; if (on && !el.dataset.drawn){ drawMapCard($('#mapCv')); el.dataset.drawn = '1'; } el.hidden = !on; boxUp('mapCard'); if (on) feed('card', 'Your map is back! A banana arrow points up to the stars.'); }
 // TO BE CONTINUED: what you did, and what's next. The HTML comes from a builder, so a preview build can show the same card with its own words.
 // o: {title, tease (html), stats:[[value, label]...], note (html), buttons:[[id, label, red?]...], foot (html)}
 function endCardHTML(o){
@@ -25897,7 +25906,7 @@ function setHintStrip(head, html){
   if (A.on && A.act === 1 && onSummit()){ const first = (txt.match(/^[^.!?]*[.!?]/) || [txt])[0]; if (first.length >= 12) txt = first; }   // (up on the deck: the first sentence, whole, never cut off mid-way: legs-run14h, s0023, "Any clamp ON: block...")
   if (!txt){ el.hidden = true; A.hintStrip = null; return; }
   A.hintStrip = {ctx:hintCtx(), head, html}; A.hintStripAt = A.clock || 0;
-  el.innerHTML = BULB_SVG + '<span></span>'; el.lastChild.textContent = txt; el.hidden = false; el.classList.remove('overSign'); el._full = null; hintStripFit();
+  el.innerHTML = BULB_SVG + '<span></span>'; el.lastChild.textContent = txt; el.hidden = false; el.classList.remove('overSign'); el._full = null; hintStripFit(); boxUp('hintStrip');
 }
 // never down into the middle of the screen, where you click the world (Novice run 4: a click on its edge opened the hint again)
 function hintStripFit(){ const el = $('#hintStrip'); if (!el || el.hidden) return; el.classList.remove('one'); if (el.getBoundingClientRect().bottom > window.innerHeight*.4) el.classList.add('one'); }
