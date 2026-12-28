@@ -1401,14 +1401,17 @@ function tone(f, dur, type, vol, when, f2){
   o.onended = () => { o.disconnect(); g.disconnect(); };
 }
 // one shared buffer of white noise per audio context (no new buffer for every footstep), played from a random spot
-function noiseBuf(a){ if (!a.nbuf){ const len = a.sampleRate*3, b = a.createBuffer(1, len, a.sampleRate), d = b.getChannelData(0); for (let i=0;i<len;i++) d[i] = Math.random()*2-1; a.nbuf = b; } return a.nbuf; }
+// the sounds' own dice: a sound that is skipped (too soon after the last one, by the wall clock) must never change what the GAME rolls next, or the same
+// keys play a different chase on a slower machine (test-chase-clock)
+let sndSeed = 0x2545F491; const sndRand = () => { sndSeed ^= sndSeed << 13; sndSeed ^= sndSeed >>> 17; sndSeed ^= sndSeed << 5; return (sndSeed >>> 0) / 4294967296; };
+function noiseBuf(a){ if (!a.nbuf){ const len = a.sampleRate*3, b = a.createBuffer(1, len, a.sampleRate), d = b.getChannelData(0); for (let i=0;i<len;i++) d[i] = sndRand()*2-1; a.nbuf = b; } return a.nbuf; }
 const NENV = Array.from({length:17}, (_, i) => Math.pow(1 - i/16, 2));   // the old decaying-burst shape
 function noise(dur, vol, freq, type, when, q){
   const a = ac(); if (!a) return;
   const t0 = a.currentTime + (when || 0), v = vol || 0.15, s = a.createBufferSource(); s.buffer = noiseBuf(a); s.loop = dur > 2.9;
   const f = a.createBiquadFilter(); f.type = type || 'lowpass'; f.frequency.value = freq || 1500; if (q) f.Q.value = q;
   const g = a.createGain(); g.gain.value = 0; g.gain.setValueCurveAtTime(new Float32Array(NENV.map(x => x*v)), t0, dur);
-  s.connect(f).connect(g).connect(sfxOut(a)); s.start(t0, Math.random()*Math.max(0, 2.9 - dur), dur + .02);
+  s.connect(f).connect(g).connect(sfxOut(a)); s.start(t0, sndRand()*Math.max(0, 2.9 - dur), dur + .02);
   s.onended = () => { s.disconnect(); f.disconnect(); g.disconnect(); };
 }
 // a little synth kit for the sound effects below: a node chain that tidies itself up when its source stops
@@ -1416,12 +1419,12 @@ function sfxChain(a, src, nodes, stopAt){ src.start(a.currentTime); src.stop(sto
 // a creak: a fast train of tiny clicks (stick-slip) ringing a wooden resonance, its rate wandering (doors, chest lids, gates)
 function creakAt(a, when, dur, vol, res){
   const t0 = a.currentTime + when, o = a.createOscillator(), bp = a.createBiquadFilter(), g = a.createGain(), pc = new Float32Array(10);
-  for (let i = 0; i < pc.length; i++) pc[i] = 28 + Math.random()*26 + i*2;
+  for (let i = 0; i < pc.length; i++) pc[i] = 28 + sndRand()*26 + i*2;
   o.type = 'square'; o.frequency.setValueCurveAtTime(pc, t0, dur); bp.type = 'bandpass'; bp.frequency.value = res || vary(850, .15); bp.Q.value = 9;
   g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + .05); g.gain.setValueAtTime(vol, t0 + dur*.7); g.gain.linearRampToValueAtTime(.0001, t0 + dur);
   o.connect(bp).connect(g).connect(sfxOut(a)); o.start(t0); o.stop(t0 + dur + .02); o.onended = () => [o, bp, g].forEach(n => n.disconnect());
 }
-const vary = (x, k) => x * (1 + (Math.random()*2 - 1) * (k || .08));   // a little variety so repeats don't grate
+const vary = (x, k) => x * (1 + (sndRand()*2 - 1) * (k || .08));   // a little variety so repeats don't grate
 const sfxLast = {};
 const once = (key, ms) => { const now = performance.now(); if (now - (sfxLast[key] || 0) < (ms || 40)) return false; sfxLast[key] = now; return true; };
 const PENTA = [523, 587, 659, 784, 880, 1047, 1175, 1319];
@@ -1443,17 +1446,17 @@ const sfx = {
   lever(on){ const up = on === false ? .85 : 1; noise(.04, .3, vary(1700), 'lowpass', 0, 1.5); tone(vary(170*up), .08, 'sine', .3, 0, 90*up); noise(.03, .22, vary(3000), 'bandpass', .045, 2); tone(vary(620*up), .035, 'triangle', .07, .045); },
   button(){ noise(.035, .36, vary(2600), 'bandpass', 0, 1.2); tone(vary(700), .035, 'triangle', .08); tone(vary(240), .05, 'sine', .4, 0, 150); noise(.03, .12, vary(2000), 'lowpass', .09); tone(vary(200), .04, 'sine', .14, .09, 140); },
   plate(){ noise(.05, .26, vary(900), 'lowpass', 0, 1.2); tone(vary(190), .08, 'sine', .3, 0, 105); tone(vary(520), .03, 'triangle', .06); },
-  xp(){ const f = PENTA[Math.floor(Math.random()*PENTA.length)]*2; tone(f, .2, 'sine', .11); tone(f*2.01, .08, 'sine', .03); tone(PENTA[Math.floor(Math.random()*PENTA.length)]*2, .16, 'sine', .07, vary(.06, .3)); },
+  xp(){ const f = PENTA[Math.floor(sndRand()*PENTA.length)]*2; tone(f, .2, 'sine', .11); tone(f*2.01, .08, 'sine', .03); tone(PENTA[Math.floor(sndRand()*PENTA.length)]*2, .16, 'sine', .07, vary(.06, .3)); },
   // a heavy stone slab grinding up: gritty rumble that judders, then a deep THUD as it locks
   door(){ const a = ac(); if (!a) return; const t0 = a.currentTime, dur = vary(1.1, .1);
     const s = a.createBufferSource(), lp = a.createBiquadFilter(), g = a.createGain(), jit = new Float32Array(24); s.buffer = noiseBuf(a); s.loop = true;
-    for (let i = 0; i < jit.length; i++) jit[i] = (.35 + Math.random()*.65)*.16*Math.min(1, i/2)*Math.min(1, (jit.length - 1 - i)/2 + .1);
+    for (let i = 0; i < jit.length; i++) jit[i] = (.35 + sndRand()*.65)*.16*Math.min(1, i/2)*Math.min(1, (jit.length - 1 - i)/2 + .1);
     lp.type = 'lowpass'; lp.frequency.value = vary(420); lp.Q.value = 2; g.gain.value = 0; g.gain.setValueCurveAtTime(jit, t0, dur);
     s.connect(lp).connect(g).connect(sfxOut(a)); sfxChain(a, s, [lp, g], t0 + dur + .05);
     tone(vary(52), dur, 'sawtooth', .03, 0, 44); tone(vary(95), .45, 'sine', .22, dur - .05, 38); noise(.35, .2, 220, 'lowpass', dur - .05); },
   // a creaky wooden lid, a clunk as it opens, then the treasure sparkle
   chest(){ const a = ac(); if (!a) return; creakAt(a, 0, vary(.4), .2); noise(.12, .25, 700, 'lowpass', .38); tone(vary(130), .14, 'sine', .22, .38, 80);
-    const st = Math.floor(Math.random()*2); [0, .08, .16, .24].forEach((w, i) => tone(PENTA[i + 2 + st]*2, .3, 'sine', .07, .5 + w)); },
+    const st = Math.floor(sndRand()*2); [0, .08, .16, .24].forEach((w, i) => tone(PENTA[i + 2 + st]*2, .3, 'sine', .07, .5 + w)); },
   // monkeys: two or three "ook" syllables, a buzzy voice through a mouth-shaped filter, sliding up then down
   // (the parrot calls this with a high pitch, and gets a raspy SQUAWK instead)
   ook(pitch){ if (!once((pitch || 0) >= 850 ? 'squawk' : 'ook', 120)) return; sfx.ookN = (sfx.ookN || 0) + 1; const a = ac(); if (!a) return;   // (ookN: the tests see the OOK was played, opening fix round 18)
@@ -1462,7 +1465,7 @@ const sfx = {
       am.frequency.value = vary(45, .2); amg.gain.value = .5; g.gain.value = .5; am.connect(amg).connect(g.gain);
       bp.type = 'bandpass'; bp.frequency.value = 2100; bp.Q.value = 2.5; const e = a.createGain(); e.gain.setValueAtTime(.0001, t0); e.gain.linearRampToValueAtTime(.3, t0 + .02); e.gain.setValueAtTime(.26, t0 + d*.7); e.gain.linearRampToValueAtTime(.0001, t0 + d);
       o.connect(bp).connect(g).connect(e).connect(sfxOut(a)); am.start(t0); am.stop(t0 + d + .05); sfxChain(a, o, [bp, g, e, am, amg], t0 + d + .05); return; }
-    const n = Math.random() < .55 ? 2 : 3, f0 = vary(pitch || 420, .15);
+    const n = sndRand() < .55 ? 2 : 3, f0 = vary(pitch || 420, .15);
     for (let i = 0; i < n; i++){ const t0 = a.currentTime + i*vary(.14, .15), f = f0*(i === n - 1 ? 1.2 : 1)*vary(1, .05), d = vary(.11, .2);
       const o = a.createOscillator(), bp = a.createBiquadFilter(), g = a.createGain(); o.type = 'sawtooth';
       o.frequency.setValueAtTime(f*.85, t0); o.frequency.linearRampToValueAtTime(f*1.35, t0 + d*.4); o.frequency.linearRampToValueAtTime(f*.9, t0 + d);
@@ -1470,7 +1473,7 @@ const sfx = {
       g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(.32, t0 + .015); g.gain.linearRampToValueAtTime(.0001, t0 + d);
       o.connect(bp).connect(g).connect(sfxOut(a)); o.start(t0); o.stop(t0 + d + .03); o.onended = () => [o, bp, g].forEach(x => x.disconnect()); } },
   piston(){ noise(.1, .3, vary(700), 'lowpass', 0, 1.5); tone(vary(110), .12, 'sine', .32, 0, 60); noise(.05, .14, vary(2400), 'bandpass', .08, 2); },   // a pneumatic CHUNK
-  bird(){ const f = 2400 + Math.random()*1600; tone(f, .07, 'sine', .012, 0, f*1.25); tone(f*1.1, .06, 'sine', .01, .12, f*.85); },
+  bird(){ const f = 2400 + sndRand()*1600; tone(f, .07, 'sine', .012, 0, f*1.25); tone(f*1.1, .06, 'sine', .01, .12, f*.85); },
   // a soft wooden tick for menus and dialogue (it plays a LOT, so no harsh square wave)
   click(){ if (!once('click', 30)) return; tone(vary(1250, .05), .03, 'triangle', .06); tone(vary(620, .05), .045, 'sine', .06, .008); },
   pop(){ tone(vary(420), .09, 'sine', .12, 0, vary(900)); },
@@ -1492,7 +1495,7 @@ const sfx = {
   // JavaScript has no JIT), so each kind keeps a few it has written (fartBuf) and the filter makes every play a little different.
   fart(kind){
     const a = ac(); if (!a) return;
-    const R = Math.random, rr = r => r[0] + R()*(r[1] - r[0]), t0 = a.currentTime + .01;
+    const R = sndRand, rr = r => r[0] + R()*(r[1] - r[0]), t0 = a.currentTime + .01;
     if (!FART_KINDS[kind]) do kind = FART_NAMES[Math.floor(R()*FART_NAMES.length)]; while (kind === sfx.lastFartKind);
     const K = FART_KINDS[kind], F = fartBuf(a, kind), dur = F.dur, lpF = rr(K.lp), q = rr(K.q);
     const s = a.createBufferSource(), lp = a.createBiquadFilter(), hp = a.createBiquadFilter(), out = a.createGain(); s.buffer = F.buf;
@@ -1506,14 +1509,14 @@ const sfx = {
   },
   buzz(){   // a little fly, come to see what the smell is
     const a = ac(); if (!a) return; const t0 = a.currentTime, o = a.createOscillator(), l = a.createOscillator(), lg = a.createGain(), lp = a.createBiquadFilter(), g = a.createGain();
-    o.type = 'sawtooth'; o.frequency.value = 190 + Math.random()*60; l.frequency.value = 7 + Math.random()*5; lg.gain.value = 30; lp.type = 'lowpass'; lp.frequency.value = 1400;
+    o.type = 'sawtooth'; o.frequency.value = 190 + sndRand()*60; l.frequency.value = 7 + sndRand()*5; lg.gain.value = 30; lp.type = 'lowpass'; lp.frequency.value = 1400;
     g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(.022, t0 + .2); g.gain.setValueAtTime(.022, t0 + .8); g.gain.linearRampToValueAtTime(.0001, t0 + 1.2);
     l.connect(lg).connect(o.frequency); o.connect(lp).connect(g).connect(sfxOut(a)); o.start(t0); l.start(t0); o.stop(t0 + 1.25); l.stop(t0 + 1.25);
     o.onended = () => [o, l, lg, lp, g].forEach(n => n.disconnect()); },
   party(){ const k = vary(1, .06); tone(392*k, .35, 'sawtooth', .08, 0, 784*k); tone(523*k, .3, 'sawtooth', .06, .05, 1046*k); noise(.12, .25, 3000); },
   firework(){ const a = ac(); if (!a) return; const t0 = a.currentTime, s = a.createBufferSource(); s.buffer = noiseBuf(a);
     const f = a.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(400, t0); f.frequency.exponentialRampToValueAtTime(vary(3000), t0 + .9); const g = a.createGain(); g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(.25, t0 + .9); s.connect(f).connect(g).connect(sfxOut(a)); sfxChain(a, s, [f, g], t0 + .92);
-    setTimeout(() => { noise(.6, .4, 900); tone(60, .4, 'sine', .3, 0, 30); for (let i=0;i<10;i++) setTimeout(() => noise(.03, .18, vary(5000, .2)), 150 + i*70 + Math.random()*60); }, 950); },
+    setTimeout(() => { noise(.6, .4, 900); tone(60, .4, 'sine', .3, 0, 30); for (let i=0;i<10;i++) setTimeout(() => noise(.03, .18, vary(5000, .2)), 150 + i*70 + sndRand()*60); }, 950); },
   gong(){ const k = vary(1, .04); [98, 141, 197, 252, 333, 415].forEach((f, i) => tone(f*k, 3.2 - i*.3, 'sine', .14/(1 + i*.6), 0, f*k*.995)); tone(49*k, 2.5, 'sine', .1); },
   blub(){ [0, .18, .34].forEach((d, i) => tone(vary(240 - i*30), .14, 'sine', .14, d, 110)); setTimeout(() => noise(.35, .22, 1200), 1300); },
   // water: a slosh that falls in pitch, and a few droplets
@@ -1521,7 +1524,7 @@ const sfx = {
     bp.type = 'bandpass'; bp.Q.value = 1.2; bp.frequency.setValueAtTime(vary(2600), t0); bp.frequency.exponentialRampToValueAtTime(500, t0 + .35);
     g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(.4, t0 + .02); g.gain.setTargetAtTime(.0001, t0 + .03, .12);
     s.connect(bp).connect(g).connect(sfxOut(a)); sfxChain(a, s, [bp, g], t0 + .6);
-    for (let i = 0; i < 3; i++){ const f = 900 + Math.random()*1300; tone(f, .05, 'sine', .06, .12 + Math.random()*.3, f*1.6); } },
+    for (let i = 0; i < 3; i++){ const f = 900 + sndRand()*1300; tone(f, .05, 'sine', .06, .12 + sndRand()*.3, f*1.6); } },
   rocket(){ noise(1.6, .3, vary(600)); noise(1.8, .14, 160, 'lowpass', .1); tone(vary(220), 1.4, 'sawtooth', .035, 0, 880); },
   aww(){ [392, 330, 262, 196].forEach((f, i) => tone(f, .35, 'triangle', .1, i*.22, f*.96)); },
   // a spring: the pitch shoots up and wobbles as it settles
@@ -1559,7 +1562,7 @@ sfx.boom = function(n){ const a = ac(); if (!a) return; const k = boomK(n), t0 =
   g.gain.setValueAtTime(.85, t0); g.gain.setTargetAtTime(.0001, t0 + .05, .45 + k*.7);
   s.connect(lp).connect(g).connect(sfxOut(a)); sfxChain(a, s, [lp, g], t0 + 2.8 + k*2.5);
   noise(2.4 + k*2.5, .26 + k*.12, vary(130 - k*50), 'lowpass', .25, 2);   // the rumbling tail
-  if (k > .3) for (let i = 0, m = 3 + Math.round(k*6); i < m; i++) noise(.04, .08, vary(2600, .3), 'bandpass', .25 + Math.random()*(.6 + k), 1.2);   // bits landing
+  if (k > .3) for (let i = 0, m = 3 + Math.round(k*6); i < m; i++) noise(.04, .08, vary(2600, .3), 'bandpass', .25 + sndRand()*(.6 + k), 1.2);   // bits landing
   sfx.thump(n); };
 sfx.bump = function(){ noise(.07, .05, 420, 'lowpass'); tone(110, .09, 'sine', .035, 0, 70); };   // a soft bump into a hedge or a tree
 // the bass you feel in your chest: two sine drops (sub-bass) plus a growly copy an octave up that an iPad's little
@@ -1569,7 +1572,7 @@ sfx.thump = function(n){ const a = ac(); if (!a) return; const k = boomK(n), t0 
     o.frequency.setValueAtTime(f0, t0 + when); o.frequency.exponentialRampToValueAtTime(f1, t0 + when + len*.8);
     g.gain.setValueAtTime(.0001, t0 + when); g.gain.exponentialRampToValueAtTime(vol, t0 + when + .012); g.gain.setTargetAtTime(.0001, t0 + when + .05, len*.32);
     o.connect(g); o.start(t0 + when); o.stop(t0 + when + len + .1); o.onended = () => { o.disconnect(); g.disconnect(); }; return g; };
-  const subs = [[0, 1]].concat(k > .25 ? [[.11 + Math.random()*.05, .7]] : [], k > .6 ? [[.3 + Math.random()*.1, .55]] : []);
+  const subs = [[0, 1]].concat(k > .25 ? [[.11 + sndRand()*.05, .7]] : [], k > .6 ? [[.3 + sndRand()*.1, .55]] : []);
   subs.forEach(([w, m]) => {
     drop(w, vary(70, .05), 27, 1 + k*1.6, (.4 + k*.45)*m).connect(out);
     drop(w + .015, vary(46, .05), 21, 1.3 + k*2, (.26 + k*.45)*m).connect(out);
@@ -1596,8 +1599,8 @@ const FART_NAMES = Object.keys(FART_KINDS), FART_KEEP = 3;
 // far below that), which is about half the work of the context's own 44.1/48 kHz.
 function fartBuf(a, kind){
   const all = a.fartBufs || (a.fartBufs = {}), have = all[kind] || (all[kind] = []);
-  if (have.length >= FART_KEEP) return have[Math.floor(Math.random()*have.length)];
-  const R = Math.random, rr = r => r[0] + R()*(r[1] - r[0]), sr = Math.min(22050, a.sampleRate);
+  if (have.length >= FART_KEEP) return have[Math.floor(sndRand()*have.length)];
+  const R = sndRand, rr = r => r[0] + R()*(r[1] - r[0]), sr = Math.min(22050, a.sampleRate);
   const K = FART_KINDS[kind], dur = rr(K.dur), f0 = rr(K.f), f1 = f0*rr(K.drift), shim = 3 + R()*5, shimPh = R()*6, pops = K.pops ? 3 + Math.floor(R()*3) : 0;
   const env = p => { const tt = p*dur; let e = Math.min(1, tt/.012)*Math.min(1, (dur - tt)/(K.tail ? dur*.4 : .05));
     if (K.toot) e *= p < .15 ? 1 : p < .2 ? .15 : 1;   // "pa... PAAARP"
@@ -4077,8 +4080,8 @@ function apeBump(s, dx, dz, x0, z0){
 // backwards); it never walks for you.
 function apeSteer(s, f, r){
   if (A.act !== APE_ACT || S.mode !== 'adventure' || !A.on || !inFP() || CINE.on || P.climbing || !(f > .2) || Math.abs(r) > .3 || (A.rt && A.rt.room)){ A.steerYaw = null; return; }
-  if (A.steerYaw != null && Math.abs(P.yaw - A.steerYaw) > 1e-4) A.steerHold = performance.now() + 450;   // (you turned yourself: hands off for a moment)
-  if (A.steerHold && performance.now() < A.steerHold){ A.steerYaw = P.yaw; return; }
+  if (A.steerYaw != null && Math.abs(P.yaw - A.steerYaw) > 1e-4) A.steerHold = (A.clock || 0) + 450;   // (you turned yourself: hands off for a moment. GAME time, never the wall clock: the same keys must walk the same way on a slow TV and a fast Mac; test-chase-clock)
+  if (A.steerHold - (A.clock || 0) > 0 && A.steerHold - (A.clock || 0) <= 450){ A.steerYaw = P.yaw; return; }   // (the upper bound: a hold left from an earlier game, when its clock was further on)
   if (!A.apeWayIdx){ A.apeWayIdx = new Map(); APE_WAYS.forEach((wy, wi) => (wy.cells || []).forEach((c, k) => { if (c.kind === 'vine') return; const key = c.y*NX + c.x; if (!A.apeWayIdx.has(key)) A.apeWayIdx.set(key, [wi, k]); })); }
   const [px, py] = cellAtWorld(P.x, P.z); let best = null, bd = 6.5;
   for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++){ const v = A.apeWayIdx.get((py + dy)*NX + px + dx); if (v){ const d = dx*dx + dy*dy; if (d < bd){ bd = d; best = v; } } }
@@ -16916,7 +16919,7 @@ const THIEF_BACK_MS = 1500;   // (opening fix round 19: out of your picture this
 function thiefPathInPic(T){ const m = T.m, q = T.path[0], d = Math.hypot(q.x - m.position.x, q.z - m.position.z), k = Math.min(1, .7/Math.max(.01, d)), x = m.position.x + (q.x - m.position.x)*k, z = m.position.z + (q.z - m.position.z)*k, f = floorAtWorld(x, z); return [.4, .9].some(h => playerSees(x, f + h, z, .85)); }
 function thiefStaysInPic(T, ds){ const q = trailAt(T.TP, Math.min(T.TP.len, T.s + ds + .6) + T.pace), f = floorAtWorld(q.x, q.z); return [.4, .9].some(h => playerSees(q.x, f + h, q.z, THIEF_MID)); }
 const THIEF_MID = .7;   // (opening fix round 22, leo-r21h s0021-s0027: it ran along the screen's edge (was .85): it leads inside the middle 70% of your picture)
-const THIEF_RUN = 6.5, THIEF_NEAR = 4, THIEF_FAR = 6;   // you walk at 4.3: get close and it darts off; fall more than 6 behind and it waits (was 9, then 7: the three live Novice runs lost it; it is the guide now, design guide 0c)
+const THIEF_HELD_MS = 2500, THIEF_RUN = 6.5, THIEF_NEAR = 4, THIEF_FAR = 6;   // you walk at 4.3: get close and it darts off; fall more than 6 behind and it waits (was 9, then 7: the three live Novice runs lost it; it is the guide now, design guide 0c)
 let MAP_TEX = null;
 function mapPropTex(){
   if (MAP_TEX) return MAP_TEX;
@@ -17121,6 +17124,29 @@ const THIEF_TEASE = 'Hee hee! (Follow me!)';   // (PLACEHOLDER, opening fix roun
 function callRipple(m){ const mat = new THREE.SpriteMaterial({map:M.glowGold.map, color:0xfff0b0, transparent:true, opacity:.5, depthTest:false, depthWrite:false, blending:THREE.AdditiveBlending, fog:false});
   const sp = new THREE.Sprite(mat); sp.position.set(m.position.x, m.position.y + 1.1, m.position.z); sp.scale.set(1, .5, 1); sp.raycast = () => {}; sp.renderOrder = 7; decorRoot.add(sp); (A.ripples || (A.ripples = [])).push({m:sp, t:0}); }
 const walkingNow = () => !!(keys.w || keys.arrowup || touchMove.f || padMove.f);
+// (27 Dec) NO PROGRESS along the trail for a while (T.far: the furthest along it you have got): the child is lost, however often it has come
+// back. Then, and only then, it HELPS: it skips beside him in his picture, bent towards the way on, till he has got well on again. A child who
+// follows never meets this
+const THIEF_HELP_MS = 6500;
+function thiefProgress(T, dt){ const here = trailNear(T.TP, P.x, P.z), turned = P.yaw !== T.yawWas; T.yawWas = P.yaw; if (here.d < 6) T.far = Math.max(T.far || 0, here.s);
+  if (T.help){ if ((T.far || 0) >= T.helpAt + 12){ T.help = false; T.mark = T.far; T.stuckT = 0; } }
+  else if ((T.far || 0) >= (T.mark || 0) + 4){ T.mark = T.far; T.stuckT = 0; }
+  else if ((T.stuckT = (T.stuckT || 0) + (walkingNow() || turned ? dt : 0)) > THIEF_HELP_MS){ T.help = true; T.helpAt = T.far || 0; } }
+// THE WAY ON, from where you stand: how far to the left or right of your view it lies (radians). T.far is how far along the trail you have
+// got; the way goes a few metres past that, round the hedges (bfsPath), never back the way you have come
+function thiefWay(T){ const here = trailNear(T.TP, P.x, P.z); if (here.d < 6) T.far = Math.max(T.far || 0, here.s);
+  const key = cellAtWorld(P.x, P.z) + '|' + Math.round(T.far || 0);
+  if (key !== T.wayK){ T.wayK = key; const goal = (T.far || 0) > T.TP.len - 4 && A.monkey ? A.monkey.position : trailAt(T.TP, Math.max(T.far || 0, here.s) + 9), path = bfsPath(cellAtWorld(P.x, P.z), cellAtWorld(goal.x, goal.z)); let q = goal;
+    if (path && path.length){ q = path[0]; for (const w of path){ if (Math.hypot(w.x - P.x, w.z - P.z) > 14 || !lineFree(P, w)) break; q = w; } }
+    T.wayQ = q; }
+  const off = Math.atan2(-(T.wayQ.x - P.x), -(T.wayQ.z - P.z)) - P.yaw; return Math.atan2(Math.sin(off), Math.cos(off)); }
+// a clear spot in your picture, a few steps ahead, bent towards the way on
+function thiefBeside(way, any){ const vb = Math.atan2(-Math.sin(P.yaw), -Math.cos(P.yaw)), wide = Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect*.85), turn = Math.max(-wide, Math.min(wide, way));   // (as far to the side as this screen shows: a narrower one, less)
+  // (first only where he could walk on at it for a few steps: never one that walks him into a wall)
+  const tiers = [[6, [1, .6, .25]], [0, [1, .6, .25]]].concat(any || Math.abs(way) < .6 ? [[0, [0, -.3]], [0, [-.6, -1]], [0, [1, .6, .25, 0, -.3, -.6, -1], 1]] : []);   // (walking on, only to the side the way lies: straight ahead would take him further wrong. Standing still, anywhere in his picture)
+  const turns = Math.abs(way) > 2.2 ? [turn, -turn] : [turn];   // (behind you: whichever side is open, the one it was on first)
+  for (const [room, ks, close] of tiers) for (const tn of turns) for (const k of ks) for (const r of close ? [1.6, 1.3, 1] : [4, 3, 2.4, 5.5, 7]){ const b = vb + tn*k, x = P.x + Math.sin(b)*r, z = P.z + Math.cos(b)*r, [cx, cy] = cellAtWorld(x, z); if (passableCell(cx, cy) && !at(cx, cy) && lineFree(P, {x, z}) && (!room || lineFree(P, {x:P.x + Math.sin(b)*room, z:P.z + Math.cos(b)*room})) && [.4, .9].some(h => playerSees(x, floorAtWorld(x, z) + h, z, .9))){ const v = new THREE.Vector3(x, 0, z); v.side = Math.sign(tn*k); return v; } }
+  return null; }
 function thiefRedrop(T, back){
   let land = null;   // on the trail, 3.5-8 blocks from you with nothing in the way (your view is turned to it), ahead of where it was if it can
   { const here = trailNear(T.TP, P.x, P.z).s, from = Math.max(0, T.s - 6); let best = null, bs = 1e9;
@@ -17136,7 +17162,7 @@ function thiefRedrop(T, back){
   // (Lane F, 10 Nov, Leo opening runs o2/o3 and the naive follower (test-chase-naive): it came back into the middle of the picture wherever
   // you looked, so a child who walks at what he sees walked on the wrong way with it. It comes back on the side of your picture the trail
   // goes on: turn to it and you have turned towards the temple. Still only inside your picture; nothing turns your view)
-  const lean = (() => { const tq = trailAt(T.TP, Math.max(trailNear(T.TP, P.x, P.z).s, T.s) + 6); let ta = Math.atan2(-(tq.x - P.x), -(tq.z - P.z)) - P.yaw; ta = Math.atan2(Math.sin(ta), Math.cos(ta)); return Math.max(-.7, Math.min(.7, ta)); })();
+  const lean = Math.max(-.7, Math.min(.7, thiefWay(T)));
   const DAS = [0, .2, -.2, .35, -.35, .5, -.5, .7, -.7].sort((p, q) => Math.abs(p - lean) - Math.abs(q - lean));
   // (and nearer, and further to the side: pushing along a wall of trees, the open ground is only there)
   // (Lane M: in the camp clearing a walker gets it 3.5-6 m ahead: 7 m on was past the hedges round the camp, out of the picture; test-chase-naive turned left 60 -> 33)
@@ -17156,8 +17182,9 @@ function thiefRedrop(T, back){
   if (!land) for (const r of [4.5, 3.5, 5.5, 2.6]){ for (const da of [.35, -.35, 0, .6, -.6, .85, -.85]){ const a = P.yaw + da, x = P.x - Math.sin(a)*r, z = P.z - Math.cos(a)*r, [cx, cy] = cellAtWorld(x, z); if (passableCell(cx, cy) && roomy(cx, cy, x, z) && !at(cx, cy) && lineFree(P, {x, z})){ land = new THREE.Vector3(x, 0, z); break; } } if (land) break; }
   if (!land) land = T.redropTrail || landSpot(null);
   const m = T.m, fl = floorAtWorld(land.x, land.z);
-  T.backTo = Math.max(0, T.s - 6);   // then it leads you back to the trail, no further back than where you were
-  T.phase = 'redrop'; T.t = 0; T.offPicT = 0; T.cenT = 0; T.fl = fl; T.landed = false; T.path = null; T.jump = null; T.lostT = 0; T.cenAt = A.clock || 0; T.top = hang || 6.5; T.hang = hang ? A.clock || 0 : 0; T.hangOff = 0; T.hangWall = hangWall; T.hangSeen = 0;
+  T.backTo = Math.max(0, T.s - 6, (T.far || 0) - (T.help ? 0 : 4));   // then it leads you back to the trail: never far back from where you have got to (all the way there only for a LOST child, T.help: for one following, that point is beside him and the way to it goes out of his picture)
+  if (T.phase !== 'redrop') T.escAt = T.far || 0;
+  T.phase = 'redrop'; T.escOff = 0; T.t = 0; T.offPicT = 0; T.cenT = 0; T.fl = fl; T.landed = false; T.path = null; T.jump = null; T.lostT = 0; T.cenAt = A.clock || 0; T.top = hang || 6.5; T.hang = hang ? A.clock || 0 : 0; T.hangOff = 0; T.hangWall = hangWall; T.hangSeen = 0;
   m.position.set(land.x, fl + T.top, land.z); m.rotation.y = Math.atan2(P.x - land.x, P.z - land.z); A.chaseBack = (A.chaseBack || 0) + 1;
   // (opening fix round 19: it is up a tree in your picture: its leaves shake and it OOKs, then it drops. Hint 1's "a tree with SHAKING
   // leaves: it's in there!")
@@ -17229,6 +17256,7 @@ function thiefFrame(dt){
   if ((T.phase === 'lead' || (T.phase === 'redrop' && T.landed)) && !$('#why').hidden){ thiefBubble(T); return; }   // (Lane F, Leo o2/o3: a Hint box is up: the chase waits while you read, the monkey stays where it is)
   const m = T.m, u = m.userData, s = Math.min(.05, dt/1000), dP = Math.hypot(m.position.x - P.x, m.position.z - P.z);
   T.t += dt;
+  if (T.phase === 'lead' || T.phase === 'redrop') thiefProgress(T, dt);
   // (Lane L: where it really is, up a tree or on a bush top too (it waits up there when you look up, or face a wall of bushes); from up there, a line over the bushes between doesn't hide it)
   const f0 = floorAtWorld(m.position.x, m.position.z), ov = m.position.y > f0 + .8 && !(T.phase === 'redrop' && !T.landed && !T.hang), my = ov ? m.position.y : f0;   // (dropping out of its tree it counts where it lands, as before)
   T.seen = [.25, .7, 1.15].some(h => playerSees(m.position.x, my + h, m.position.z, undefined, ov));
@@ -17270,19 +17298,27 @@ function thiefFrame(dt){
       if (T.hangWall && (T.hangSeen > (campTop ? 600 : 1300) || (walkingNow() && T.hangSeen > 150) || (A.clock || 0) - T.hang > 15000)){   // on a bush or a tree: seen (and you come), it leaps back onto the trail, ahead, in your picture if it can
         const h0 = trailNear(T.TP, m.position.x, m.position.z), hs = Math.max(h0.s, trailNear(T.TP, P.x, P.z).s); let s2 = Math.min(T.TP.len - 6.5, hs + 1.5);
         for (let k = 0; k <= 10; k += .5){ const sk = Math.min(T.TP.len - 6.5, hs + k), q = trailAt(T.TP, sk); if (playerSees(q.x, floorAtWorld(q.x, q.z) + .6, q.z, THIEF_MID)){ s2 = sk; break; } }
+        if (trailNear(T.TP, P.x, P.z).s > T.TP.len - 10) s2 = T.TP.len - .2;   // (you are nearly at the temple: on to its steps, never back behind you)
         T.hang = 0; T.landed = true; m.position.y = T.fl + T.top; sayOn(m, 'Ook ook! (Over here! Follow me!)', 2600); sfx.ook(760); thiefLead(T); T.path = null; T.s = T.progS = s2; T.jump = {from:m.position.clone(), s:s2, t:0}; return; }
       if (!T.hangWall && (playerSees(m.position.x, T.fl + .6, m.position.z, .9) || (A.clock || 0) - T.hang > 15000)) T.hang = 0;
       else { T.t = Math.min(T.t, 200 + (T.wait || 0) - 1); if (T.hangOff > THIEF_BACK_MS){ thiefRedrop(T, true); return; } if ((A.clock || 0) - (T.callAt || -1e9) > 2500){ T.callAt = A.clock || 0; sfx.ook(700); } } }
     if (!T.landed){ if (dropFrame(T, T.t - 200 - (T.wait || 0))){ T.t = 0; u.hop = .6; sayOn(m, 'Ook ook! (Over here! Follow me!)', 2600); sfx.ook(760); } }
-    const mh = trailNear(T.TP, m.position.x, m.position.z), coming = !!(keys.w || keys.arrowup || touchMove.f || padMove.f) && (-(m.position.x - P.x)*Math.sin(P.yaw) - (m.position.z - P.z)*Math.cos(P.yaw)) > dP*.7;
-    if (!T.landed) {}
-    else if (dP < 1.5) thiefLead(T);   // (walked right up to it: it is off along the trail, never under your feet)
-    else if (T.t > 1100 && (((T.cenT || 0) > 400 && (!coming || (mh.d < 1.2 && mh.s >= (T.backTo || 0) - 1))) || T.t > 9000 || T.offPicT > THIEF_BACK_MS)) thiefLead(T);   // (on the trail ahead, not on a bit of it you have come along)   // (Lane F: it waits where it landed, in your picture, till you have had a proper look at it: walking on, a child passed it before it had been seen)
-    if (T.landed) T.cenT = T.cen ? (T.cenT || 0) + dt : 0;
-    // (Lane F: walk at it and it skips on ahead of you, in your picture, bending towards the trail: a child who walks at what he sees is
-    // brought round onto the trail, never past it)
-    if (T.landed && dP < 3.4){ const vb = Math.atan2(-Math.sin(P.yaw), -Math.cos(P.yaw)), tq = trailAt(T.TP, Math.max(mh.s, T.backTo || 0) + 3); let db = Math.atan2(tq.x - P.x, tq.z - P.z) - vb; db = Math.atan2(Math.sin(db), Math.cos(db)); const b = vb + Math.max(-.45, Math.min(.45, db));
-      const nx = P.x + Math.sin(b)*3.5, nz = P.z + Math.cos(b)*3.5, dd = Math.hypot(nx - m.position.x, nz - m.position.z), k = Math.min(1, THIEF_RUN*s/Math.max(.001, dd)), qx = m.position.x + (nx - m.position.x)*k, qz = m.position.z + (nz - m.position.z)*k; if ((walkingNow() || dP < 1.7 || playerSees(nx, floorAtWorld(nx, nz) + .6, nz, .92)) && canStep(m, qx, qz)){ m.position.x = qx; m.position.z = qz; moving = true; } }   /* (Lane L: standing still, looking down at your feet, it stays where you can see it) */   // (round 19: it skips back at a run, never pops)   // (round 17: it landed in front of you, not in your path: walk at it and it steps back)   // (Lane F: to 3.5 away, was 2: at 2 it was under the bottom of your picture)
+    // HE HAS LOST IT ONCE: from here it is at his side of the way till he is back on it. It skips along IN HIS PICTURE, a little ahead,
+    // bent towards the way on (thiefWay), so a child who just walks at what he sees is brought round the hedges and along the trail
+    if (T.landed && !T.hang){ T.cenT = T.inPic ? (T.cenT || 0) + dt : 0; const way = thiefWay(T), mh = trailNear(T.TP, m.position.x, m.position.z);
+      if (mh.d < 2.5) T.s = Math.max(T.s, mh.s);   // (how far the chase has got: the goal's second line goes by it)
+      if (A.introAt || A.metBarold){ T.phase = 'end'; A.thiefEnd = true; T.t = 0; T.path = null; advSaveSoon(true); }   // (Barold has him: the monkey is off into the temple, never under his feet)
+      else if ((mh.s > T.TP.len - 4 && mh.d < 1.5 && dP > 2) || (T.t > 1100 && dP > 2 && Math.abs(way) < .5 && (T.far || 0) >= (T.escAt || 0) + 8 && mh.d < 1.2 && mh.s >= T.far + 2.5) || (!T.help && T.t > 1100 && (((T.cenT || 0) > 400 && (!walkingNow() || (mh.d < 1.2 && mh.s >= (T.backTo || 0) - 1))) || T.t > 9000))) thiefLead(T);   // (at the temple's foot it stays beside him till Barold has him)
+      else { T.escOff = T.inPic ? 0 : (T.escOff || 0) + dt;
+        const stp = trailAt(T.TP, T.TP.len), under = dP < 1.4 && Math.hypot(stp.x - P.x, stp.z - P.z) < 10;   // (at the temple's foot, where you stop to meet Barold: out from under your feet)
+        if (under){ const away = Math.atan2(m.position.x - P.x, m.position.z - P.z); for (const t of [0, .8, -.8, 1.6, -1.6, 2.4, -2.4]){ const qx = m.position.x + Math.sin(away + t)*7.8*s, qz = m.position.z + Math.cos(away + t)*7.8*s; if (canStep(m, qx, qz)){ m.position.x = qx; m.position.z = qz; moving = true; break; } } }
+        const q = under ? null : thiefBeside(Math.abs(way) > 2.2 ? (T.side || Math.sign(way)) * Math.abs(way) : way, dP < 1.6 || (!walkingNow() && T.stillT > 600)); if (q && q.side) T.side = q.side;
+        if (!q && !under && (!walkingNow() || Math.abs(way) < 1.6) && (!T.onScr || T.offPicT > 1700) && T.offPicT > THIEF_BACK_MS && (A.clock || 0) - (T.backTry || -1e9) > 600){ T.backTry = A.clock || 0; if (thiefRedrop(T, T.offPicT > 4000 || (!walkingNow() && T.stillT > 900 && T.offPicT > THIEF_BACK_MS) ? true : 'try')) return; }   // (no ground ahead in your picture: up a tree or a bush top, as ever)
+        if (q && (walkingNow() || dP < 2 || T.escOff > 600)){
+          const dd = Math.hypot(q.x - m.position.x, q.z - m.position.z), k = Math.min(1, 7.8*s/Math.max(.001, dd)), qx = m.position.x + (q.x - m.position.x)*k, qz = m.position.z + (q.z - m.position.z)*k;
+          if (!T.seen && ![.25, .7, 1.15].some(h => playerSees(m.position.x, f0 + h, m.position.z, undefined, true)) && (T.escOff > (walkingNow() ? 600 : 1100) || (dP < 2.5 && dd > 1 && !canStep(m, qx, qz)))){ T.fl = floorAtWorld(q.x, q.z); m.position.set(q.x, T.fl + 6.5, q.z); T.top = 6.5; T.landed = false; T.wait = 0; T.t = 200; T.escOff = 0; thiefRustle(T); if ((A.clock || 0) - (T.callAt || -1e9) > 2500) thiefCall(T); }   // (it could not keep up, or you turned: out of the leaves it drops, never a pop where you can see)
+          else if (dd > .05 && (T.escOff > 600 || canStep(m, qx, qz))){ m.position.x = qx; m.position.z = qz; moving = true; T.dir = Math.atan2(q.x - qx, q.z - qz); } }
+      } }
   }
   else if (T.phase === 'lead'){
     const here = trailNear(T.TP, P.x, P.z), gap = T.s - here.s;
@@ -17298,15 +17334,17 @@ function thiefFrame(dt){
     // your picture: it skips along ahead of you instead, in your picture, bending back to the trail (the redrop's skip, below). A child who
     // walks at what he sees is brought round the bend: test-chase-naive. Nothing turns your view)
     { const walking = !!(keys.w || keys.arrowup || touchMove.f || padMove.f), fwd = -(m.position.x - P.x)*Math.sin(P.yaw) - (m.position.z - P.z)*Math.cos(P.yaw), off = Math.abs(Math.atan2(dx2side(m, P), Math.max(.01, fwd)));
-      if (walking && T.inPic && !A.introAt && !T.jump && !(T.path && T.path.length) && dP < 4.5 && (fwd < 2.4 || off > .5) && T.s < T.TP.len - 6){ T.phase = 'redrop'; T.landed = true; T.t = 1100; T.cenT = 0; T.backTo = Math.max(0, T.s - 1); T.offPicT = 0; T.escorts = (T.escorts || 0) + 1; return; } }
+      const way = thiefWay(T);
+      if (walking && T.inPic && !A.introAt && !T.jump && !(T.path && T.path.length) && dP < 4.5 && (fwd < 2.4 || off > .5 || Math.abs(way) > 1.2) && T.s < T.TP.len - 6){ T.phase = 'redrop'; T.escAt = T.far || 0; T.escOff = 0; T.landed = true; T.t = 1100; T.cenT = 0; T.backTo = Math.max(0, T.s - 1); T.offPicT = 0; T.escorts = (T.escorts || 0) + 1; return; } }
+    const backRoom = (here.s < T.TP.len - 4 && T.s < T.TP.len - 6) || dP > 14;   // (not right by the temple steps: Barold is there. Wandered off from them, it comes back all the same)
     let v = 0;
     T.lostT = T.seen || T.jump ? 0 : (T.lostT || 0) + dt;
     if (A.metBarold){ T.phase = 'hide'; T.path = null; }
-    else if (T.lostT > (here.d > 6 ? 10000 : 5000) && !A.introAt && here.s < T.TP.len - 4 && T.s < T.TP.len - 6){ thiefRedrop(T, true); return; }   // (Lane L: into your picture, as every other comeback)   // (was 8 s / 18 s: it is the guide now)
-    else if (T.offPicT > THIEF_BACK_MS && (!T.onScr || T.offPicT > 4000) && !T.jump && !A.introAt && here.s < T.TP.len - 4 && T.s < T.TP.len - 6 && (T.s - here.s > -1 || here.d > 2.5 || (T.stillT > 900 && T.offPicT > THIEF_BACK_MS + 500)) && (here.d < 20 || T.stillT > 900) && !(A.rt && (A.rt.room || A.rt.heart)) && (A.clock || 0) - (T.backTry || -1e9) > 600){   /* (not when you have run on ahead of it along the trail: then it pops up ahead, as before) */ T.backTry = A.clock || 0; if (thiefRedrop(T, !walkingNow() && (T.offPicT > THIEF_BACK_MS + 1300 || (T.offPicT > THIEF_BACK_MS + 500 && T.stillT > 900)) ? true : 'try')) return; }   /* (Lane L, leo-o7 s0018/s0023: just past the side of the picture ("seen" reaches past the screen's edge) it never came back: now off the SCREEN is enough. Standing still it comes back at 2 s (was 2.8), so it is in the picture by 3 s) */   /* (Lane H, Leo o4 run A: facing a bush there is no spot in your picture, and it stayed away 5-10 s: he stood and waited 3 s for it in vain. Standing still, off your picture ~3 s, it comes back all the same, up a tree beside your picture, with an OOK and shaking leaves) */
+    else if (T.lostT > (here.d > 6 ? 10000 : 5000) && !A.introAt && backRoom){ thiefRedrop(T, true); return; }   // (Lane L: into your picture, as every other comeback)   // (was 8 s / 18 s: it is the guide now)
+    else if (T.offPicT > THIEF_BACK_MS && (!T.onScr || T.offPicT > 4000) && !T.jump && !A.introAt && backRoom && (T.s - here.s > -1 || here.d > 2.5 || (T.stillT > 900 && T.offPicT > THIEF_BACK_MS + 500)) && (here.d < 20 || T.stillT > 900) && !(A.rt && (A.rt.room || A.rt.heart)) && (A.clock || 0) - (T.backTry || -1e9) > 600){   /* (not when you have run on ahead of it along the trail: then it pops up ahead, as before) */ T.backTry = A.clock || 0; if (thiefRedrop(T, !walkingNow() && (T.offPicT > THIEF_BACK_MS + 1300 || (T.offPicT > THIEF_BACK_MS + 500 && T.stillT > 900)) ? true : 'try')) return; }   /* (Lane L, leo-o7 s0018/s0023: just past the side of the picture ("seen" reaches past the screen's edge) it never came back: now off the SCREEN is enough. Standing still it comes back at 2 s (was 2.8), so it is in the picture by 3 s) */   /* (Lane H, Leo o4 run A: facing a bush there is no spot in your picture, and it stayed away 5-10 s: he stood and waited 3 s for it in vain. Standing still, off your picture ~3 s, it comes back all the same, up a tree beside your picture, with an OOK and shaking leaves) */
     if (T.offPicT > 1400 && (A.clock || 0) - (T.rustleAt || -1e9) > 1800 && !A.introAt) thiefRustle(T);   // (the leaves shake over it, and in your picture on its side: see thiefRustle)
     if (T.offPicT > 1400 && (A.clock || 0) - (T.callAt || -1e9) > 3000 && !A.introAt) thiefCall(T);   // out of your sight: it calls, and you can see where from   // lost: it comes back to find you. On the path (following, lost among the trees): after ~8 s (was 18: Novice run 1 would have quit); off exploring: ~18 s
-    else if (T.path && T.path.length){ if ((look && (dP < 2.5 || thiefPathInPic(T))) || dP < 2) moving = followPath(T, dP < 2.5 ? 5.5 : 3.8, s); }   // off the trail: back onto it first (while you watch)
+    else if (T.path && T.path.length){ const goes = (look && (dP < 2.5 || thiefPathInPic(T))) || dP < 2; T.heldT = goes || !look ? 0 : (T.heldT || 0) + dt; if (goes || T.heldT > THIEF_HELD_MS) moving = followPath(T, dP < 2.5 ? 5.5 : 3.8, s); }   // off the trail: back onto it first (while you watch). (28 Dec) Watched, and the next step would leave your picture: it used to stand there for ever; after a moment it goes all the same (lost from sight, it comes back into your picture)
     else if (gap < -1 && (!T.seen || gap < -3)){   // (opening fix round 20: in sight and only a step or two behind you (where the trail bends, which of you is ahead is a matter of a square or two) it is beside you, not left behind: it scampers ON, as below, not back the way you came)
       // you took a shortcut and got ahead: it pops up again further on, where you can't see (never in front of your eyes)
       if (!T.seen && (T.lostT || 0) > 400){ const s2 = thiefAhead(T, here.s);   // (Lane F: properly out of sight a moment first, not on the frame it slips past the edge)
@@ -17349,7 +17387,7 @@ function thiefFrame(dt){
   }
   else if (T.phase === 'end'){
     // at the temple: a little dance on the spot, then off it goes before you can grab it
-    T.pt += s*4; const q = trailAt(T.TP, T.TP.len - .45 + .45*Math.sin(T.pt)), k = Math.min(1, s*8); m.position.x += (q.x - m.position.x)*k; m.position.z += (q.z - m.position.z)*k; moving = true; faceYou = true;
+    T.pt += s*4; const q = trailAt(T.TP, T.TP.len - .45 + .45*Math.sin(T.pt)), k = Math.min(1, s*8); if (dP > 3 && !A.introAt){ m.position.x += (q.x - m.position.x)*k; m.position.z += (q.z - m.position.z)*k; } moving = true; faceYou = true;
     if (dP < 7 || A.introAt || A.metBarold){ T.phase = 'hide'; T.path = null; if (!A.chaseGone){ A.chaseGone = true; A.chaseGoneAt = A.clock || 0; showToast('Gone. Into the temple. With your map. Well. We\'re going in.'); A.toastChase = true; }   /* (opening fix round 22: the chase's last box goes at your next action too; own playthrough 3: it sat over Barold's first two lines) */ }   // (script 16a)
   }
   else if (T.phase === 'hide'){
@@ -24263,6 +24301,10 @@ function heliSinkFrame(dt){
   if (A.jungle && !reduceMotion && Math.random() < dt/60){ const b = new THREE.Mesh(SINK_BUB.geo, SINK_BUB.mat); b.position.set(g.position.x + (Math.random() - .5)*3, .15, g.position.z + (Math.random() - .5)*3); b.raycast = () => {}; A.jungle.add(b); A.bubbles.push({m:b, t:0}); }
   if (k >= 1){ S2.done = true; A.heliSunk = true; }
 }
+// would the lesson's own block or lamp stand between your eye and any of its square? (27 Dec: put down looking along a slant, the block hid
+// the dust under the HOLD hand: a thumb on it touched the block)
+function lessonHidden(sq, tall){ const c = cellPos(...sq), f = floorAt(...sq), ey = P.y + EYE;
+  return SPOT_POINTS.some(([ox, oz]) => { for (let k = 1; k < 40; k++){ const t = k/40, [x, y] = cellAtWorld(P.x + (c.x + ox - P.x)*t, P.z + (c.z + oz - P.z)*t); if (ey + (f + .05 - ey)*t < f + 1 && tall.some(([a, b]) => a === x && b === y)) return true; } return false; }); }
 // the red block lesson: [block][glowing square][lamp] in a row across your view, two steps in front of you
 function tutPowerDemo(){
   if (!tut || tut.demo) return;
@@ -24274,7 +24316,7 @@ function tutPowerDemo(){
   for (const vis of tut.visOnly ? [true] : [true, false]) for (const dists of tut.visOnly ? [[3, 4, 2], [5, 6], [1]] : [[3, 4, 2], [1]]) for (const [dx, dy] of dirs) for (const dist of dists) for (const lat of vis ? (tut.visOnly ? [0, 1, -1, 2, -2, 3, -3] : [0, 1, -1, 2, -2]) : [0]){   // (opening fix round 22: put down again in your picture (visOnly), it looks a little further and wider too: test-playtest's walk ended the welcome at the foot of the steps facing Barold, and there was no room 2-4 ahead: Step 1 waited for ever)   // (3 first: the block, the square and the lamp all fit on the screen together. One square away only if no way round has room: round 14, it went down at his feet, beside Barold, and his view looked straight down at the block)
     const ox = dy, oy = dx, sx = px + dx*dist + ox*lat, sy = py + dy*dist + oy*lat, b = [sx - ox, sy - oy], l = [sx + ox, sy + oy], f0 = floorAt(sx, sy);
     if (![[sx, sy], b, l].every(([x, y]) => free(x, y) && Math.abs(floorAt(x, y) - f0) < .1)) continue;
-    if (vis && ![[sx, sy], b, l].every(c => inFP() && onScreen(lessonAim(c), tut.visOnly ? .9 : .8))) continue;   // (Barold then goes to stand beside it: lessonBarold)
+    if (vis && (lessonHidden([sx, sy], [b, l]) || ![[sx, sy], b, l].every(c => inFP() && onScreen(lessonAim(c), tut.visOnly ? .9 : .8)))) continue;   // (Barold then goes to stand beside it: lessonBarold)
     // nothing else redstone-ish next to it, so the lesson is exactly what it looks like
     if ([[sx, sy], b, l].some(([x, y]) => DIRS.some(([ddx, ddy]) => { const n = at(x + ddx, y + ddy); return n && !(x + ddx === sx && y + ddy === sy); }))) continue;
     setCell(b[0], b[1], makeCell('rblock', b[0], b[1], {locked:true})); setCell(l[0], l[1], makeCell('lamp', l[0], l[1], {locked:true}));
