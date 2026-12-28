@@ -19819,7 +19819,7 @@ function objectiveCell(){
     if (heardBarold()) return A.monkey ? cellAtWorld(A.monkey.position.x, A.monkey.position.z) : BAROLD_HOME;
     return null;
   }
-  if (!A.gotKit || (tut && tutList()[tut.i].id !== 'follow')) return null;   // Barold is still talking or teaching: nothing to chase yet
+  if (!A.gotKit || tutBusy()) return null;   // Barold is still talking or teaching: nothing to chase yet
   const r = A.rt && A.rt.room;
   if (r && !A.solved.has(r.id)) return null;   // in a puzzle: no nagging
   if (r && r.id === 2 && A.act === 1 && A.benchJob && !A.benchJob.done) return null;   // (opening fix round 17, leo-r16h s0125-s0127: the way-on trail's red dots ran across the courtyard PAST his reading lamp and read as a dust wire: "is the dust gap or not?". No beam, no trail till the lamp is lit)
@@ -23854,6 +23854,9 @@ const TUT_C = [
 let tut = null;
 const swapKeys = () => { const n = Math.max(2, Math.min(9, visibleSlots().length)); return [...Array(n)].map((_, i) => i + 1).join(', '); };   // (round 11, s0049: "1, 2, 3" with two slots showing)
 const tutList = () => tut && tut.list === 'B' ? TUT_B : tut && tut.list === 'C' ? TUT_C : TUT_A;
+// is the story still busy with him (the opening, Barold's lesson)? The buttons box (TUT_C) is not: it comes up whenever a gap lets it, after
+// room 1, and counted as "busy" it took the beam and the glowing trail away and the Hint said only "Well done" (test-novice-fixes 14g)
+const tutBusy = () => !!(tut && tut.list !== 'C' && tutList()[tut.i].id !== 'follow');
 // (Leo, room 8, 10 Nov: powered dust lay right beside the TNT and nothing said anything for three actions) a powered wire running PAST an
 // output that stays dark: after 2.5 s the goal card's own line is said once (recapWrong's "A wire runs PAST the ... Point its END in.")
 const delayRoom = r => !!(r.minDelay || r.maxDelay || ['delay', 'order', 'stopclock'].includes(r.check) || (r.give || []).includes('repeater'));   // (power may legitimately arrive late here: BUTTON_SHORT would be false)
@@ -25539,7 +25542,7 @@ function advHint(){ A.hintAskAt = A.clock || 0; if (L) L.hintPress = (L.hintPres
   if (!r && A.act === 1 && A.room !== 'hall' && !A.solved.size){
     const st2 = tut && tutList()[tut.i], sq = tut && tut.demo && tut.demo.sq;
     if (st2 && sq && ['power', 'back', 'again'].includes(st2.id)){ flashCell(sq, 6000); benchCall(sq); if (tut.marker) tut.marker.scale.setScalar(1.25); showCard('Hint', lessonHintSay(st2.id)); return; }   // (Lane L, leo-o6 s0041: the Hint said the step's words again, word for word: it says something new, about what is on the screen)   // (round 9, s0056: "Do what the yellow box says" showed nothing: it shows THE square, and says the step)
-    showCard('Hint', !A.metBarold ? jungleHint() : !A.gotKit || (tut && tutList()[tut.i].id !== 'follow') ? (st2 && $('#tut') && $('#tut').hidden ? st2.say() : 'Barold is showing you something. Do what the yellow box says.') : followHint()); return; }   // (Lane L, leo-o8 s0041: "the yellow box" with the step's box put away: then the Hint is the step itself)
+    showCard('Hint', !A.metBarold ? jungleHint() : !A.gotKit || tutBusy() ? (st2 && $('#tut') && $('#tut').hidden ? st2.say() : 'Barold is showing you something. Do what the yellow box says.') : followHint()); return; }   // (Lane L, leo-o8 s0041: "the yellow box" with the step's box put away: then the Hint is the step itself)
   if (!r && A.room !== 'hall' && A.solved.size && A.act === 1){ const c = objectiveCell(); if (c){ forceTrail(c); const vines = S.ladder[c[1]*NX + c[0]]; showCard('Hint', vines ? 'Climb the LADDER! Walk right into it and keep going.' : 'Follow the glowing trail to the next room. It ends at the tall beam of light.'); return; } }
   if (!r){ showCard('Hint', A.room === 'hall' ? HEART.hint : 'The temple is north. Walk in through the golden pillars.'); return; }
   if (r && r.id === 2 && A.act === 1 && A.benchJob && !A.benchJob.done) return benchHint();
