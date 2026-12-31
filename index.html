@@ -188,6 +188,7 @@ body.cine #objArrow{display:none;}
 #tip{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;max-width:calc(100vw - 32px);padding:6px 12px;background:rgba(20,20,20,.62);color:#fff;font-size:17px;text-shadow:1px 1px 0 #000;border:2px solid rgba(255,255,255,.25);}
 #tip b{color:#ffe36b;font-weight:700;}
 #tip span{white-space:nowrap;}
+#dlgTxt .dlgRest{color:transparent;text-shadow:none;}   /* (words still to be typed: they keep their room, so the box never jumps) */
 #nudgeSaid{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none;}   /* (a nudge the strip shows, for the screen reader only) */
 #tip.nudge{background:rgba(160,20,10,.85);border-color:#ffd84a;}
 @media (max-width:600px){ #tip{font-size:14px;padding:4px 8px;} }
@@ -787,6 +788,7 @@ body:has(#touchPad:not([hidden])) #itemCard{ bottom:calc(274px + env(safe-area-i
       <button class="btn" id="btnPass" hidden>Passwords</button>
       <button class="btn" id="btnTips">Minecraft tips</button>
       <button class="btn" id="btnBright">Brightness: normal</button>
+      <button class="btn" id="btnRead">Reading: medium</button>
       <button class="btn" id="btnGrown">Grown-ups</button>
     </div>
     <div class="saveNote">Saves on this device automatically.</div>
@@ -4367,6 +4369,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointerdown', e => {
   ac();
   const quietTap = performance.now() < TAPQ.until;   // a fast extra tap just after a talk box or card closed: it was meant for the box, not the world (only the TAP is dropped: a hold, a drag or the stick still work; PRIYA's first hold after a box "seemed to fail")
+  if (e.isPrimary) dropFingers((id, type) => id !== e.pointerId && type === e.pointerType);   // (a first finger: no other can be down)
   const wasTouch = lastTouch; lastTouch = e.pointerType === 'touch' || coarsePtr();
   if (padMode){ padMode = false; padPrompts(); refreshViewUI(); }   // back to mouse / touch prompts until the pad is used again
   if (wasTouch !== lastTouch) refreshViewUI();
@@ -4388,7 +4391,7 @@ canvas.addEventListener('pointerdown', e => {
       holdTimer = setTimeout(() => { if (lockDown){ lockDown = false; const gp = lockGrab || centre(); lockGrab = null; act(gp[0], gp[1], 'break'); } }, HOLD_MS); return; }
   }
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, type:e.pointerType});
   cam.auto = false;
   if (ptrs.size === 1){
     gest = {sx:e.clientX, sy:e.clientY, lx:e.clientX, ly:e.clientY, moved:false, multi:false, held:false, ts:e.timeStamp, quiet:quietTap, button:e.button, touch:e.pointerType !== 'mouse', mode:(e.button===2 || e.button===1 || e.shiftKey) ? 'pan' : 'rotate', w0:onWorld(e.clientX, e.clientY)};
@@ -4403,7 +4406,7 @@ canvas.addEventListener('pointermove', e => {
   if (inFP() && locked){ look(e.movementX || 0, e.movementY || 0, 0.0025); return; }
   if (e.pointerType === 'mouse'){ mouseAt = [e.clientX, e.clientY]; MOUSEMV.idle = 0; MOUSEMV.x = P.x; MOUSEMV.z = P.z; MOUSEMV.yaw = P.yaw; }
   if (!ptrs.has(e.pointerId)){ if (e.pointerType === 'mouse' && !inFP()) hover(e.clientX, e.clientY); return; }
-  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY, type:e.pointerType});
   if (!gest) return;
   if (ptrs.size >= 2){
     if (inFP()) return;
@@ -4459,6 +4462,20 @@ function endPtr(e){
 }
 canvas.addEventListener('pointerup', endPtr);
 canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('lostpointercapture', endPtr);   // (after a lift it finds nothing left to end)
+/* never trust a finger not heard from (Tom, touch: "I can't look around any more, like it's switched off"): one lift that never arrived
+   stayed in ptrs, so every later drag was a two-finger pinch, which first person ignores; a canvas stick kept its id and took no new thumb.
+   dropFingers ends those the test picks, as a cancel: no tap, no break */
+function dropFingers(gone){
+  if (STK.id !== null && gone(STK.id, STK.type)) stickEnd({pointerId:STK.id, type:'pointercancel'});
+  for (const [id, p] of [...ptrs]) if (gone(id, p.type)) endPtr({pointerId:id, type:'pointercancel'});
+}
+// no touch left on the glass: whatever was down before is over. Looked at a moment later, so a lift still on its way lands as itself first
+function noTouchLeft(e){ if (e.touches.length) return;
+  const was = new Set([...ptrs].filter(q => q[1].type !== 'mouse').map(q => q[0])); if (STK.id !== null && STK.type !== 'mouse') was.add(STK.id);
+  if (was.size) setTimeout(() => dropFingers(id => was.has(id)), 0); }
+addEventListener('touchend', noTouchLeft, {capture:true, passive:true});
+addEventListener('touchcancel', noTouchLeft, {capture:true, passive:true});
 canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !ptrs.size && !inFP()){ hoverCell = null; updatePreview(); } });
 // drags that start on the goal panel or the hint strip still turn the view (the cold-return audit's c15: the OPEN goal panel stopped
 // drags for ten actions). A tap is still a tap (it opens / closes the panel); only a real drag (over 8 px) turns, and then its click is
@@ -4491,7 +4508,7 @@ canvas.addEventListener('wheel', e => {
    (STK.tap, stickTap); a push, or a finger kept there for HOLD_MS, walks as before. The same for anything else a tap uses (tapUnder: a lever,
    a button, a plate, a name tag, a character to talk to, a sign that is pressed), and a finger kept STILL on a piece of his he is to pick up (breakUnder) picks it up instead of walking.
    The jump button is a button, never a way through. */
-const STK = {id:null, owner:null, cx:0, cy:0, R:56, tap:null};
+const STK = {id:null, type:'', owner:null, cx:0, cy:0, R:56, tap:null};
 function stickHome(){ const pad = $('#stick'); if (!pad) return; pad.classList.remove('live'); pad.style.left = pad.style.top = pad.style.bottom = ''; const kn = $('#knob'); if (kn) kn.style.transform = ''; }
 // is a green shape under this finger (a hint's ghost, a "put it here" square, the tutorial's), as a tap there would find it?
 function shapeUnder(x, y){ if (!L || !inFP()) return false;
@@ -4519,7 +4536,7 @@ function stickZone(){ const pad = $('#stick'); if (!pad || $('#touchPad').hidden
   return {left:0, right:Math.max(r.right + 8, Math.min(innerWidth*.46, 330)), top:bottom - h, bottom}; }
 function stickZoneHit(x, y){ const z = stickZone(); return !!z && x >= z.left && x <= z.right && y >= z.top && y <= z.bottom; }
 function stickStart(e, owner){
-  if (STK.id !== null) return; ac(); STK.id = e.pointerId; STK.owner = owner;
+  if (STK.id !== null) return; ac(); STK.id = e.pointerId; STK.type = e.pointerType; STK.owner = owner;
   stickTapOff(); { const brk = breakUnder(e.clientX, e.clientY); if (brk || tapUnder(e.clientX, e.clientY)) STK.tap = stickTap(e, brk); }
   const pad = $('#stick'), r = pad.getBoundingClientRect(), half = r.width/2, z = stickZone() || {left:0, right:innerWidth, top:0, bottom:innerHeight};
   if (owner === canvas){   // the ring comes to the thumb (kept whole on the screen)
@@ -4536,7 +4553,7 @@ function stickEnd(e){ if (e.pointerId !== STK.id) return; const T = STK.tap; sti
   if (T && e.type === 'pointerup' && !T.quiet && e.timeStamp - T.ts < HOLD_MS && Math.hypot(e.clientX - T.x, e.clientY - T.y) <= 8){ toastTapped(T.x, T.y); tapAct(e, T.x, T.y, 'free'); } }
 (function(){
   const pad = $('#stick');
-  pad.addEventListener('pointerdown', e => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (_) {} stickStart(e, pad); });
+  pad.addEventListener('pointerdown', e => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (_) {} if (e.isPrimary) dropFingers((id, type) => id !== e.pointerId && type === e.pointerType); stickStart(e, pad); });
   const mv = e => { if (STK.owner === pad) stickMove(e); }, end = e => { if (STK.owner === pad) stickEnd(e); };
   pad.addEventListener('pointermove', mv); pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); pad.addEventListener('lostpointercapture', end);
   $('#jumpBtn').addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
@@ -6868,6 +6885,13 @@ $('#cineSkip').addEventListener('click', e => { e.stopPropagation(); skipCine();
 try { S.bright = localStorage.getItem('redstone-academy.bright') === '1'; } catch (e) {}
 const updBright = () => { $('#btnBright').textContent = 'Brightness: ' + (S.bright ? 'bright' : 'normal'); }; updBright();
 $('#btnBright').addEventListener('click', () => { S.bright = !S.bright; try { localStorage.setItem('redstone-academy.bright', S.bright ? '1' : '0'); } catch (e) {} updBright(); sfx.click(); });
+// Reading speed (Tom: speech took too long): words type out one at a time at this pace, and a finished line holds 1.6 s x f. Slow is about the
+// old total time. Medium unless chosen
+const READ_SPEEDS = {fast:{label:'fast', pace:220, f:.5}, medium:{label:'medium', pace:340, f:.75}, slow:{label:'slow', pace:480, f:1}, xslow:{label:'extra slow', pace:600, f:1.25}};
+let readSpeed = 'medium';
+try { const v = localStorage.getItem('redstone-academy.readspeed'); if (Object.prototype.hasOwnProperty.call(READ_SPEEDS, v)) readSpeed = v; } catch (e) {}
+const updRead = () => { $('#btnRead').textContent = 'Reading: ' + READ_SPEEDS[readSpeed].label; }; updRead();
+$('#btnRead').addEventListener('click', () => { const k = Object.keys(READ_SPEEDS); readSpeed = k[(k.indexOf(readSpeed) + 1) % k.length]; try { localStorage.setItem('redstone-academy.readspeed', readSpeed); } catch (e) {} updRead(); sfx.click(); });
 $('#btnPass').addEventListener('click', () => {
   sfx.click();
   const kept = pwKept().filter(w => { const pw = pwFind(w); return pw && (pw.act !== FUN_ACT || FUN_READY); });   // (Act 3's are listed once it plays end to end)
@@ -14321,7 +14345,7 @@ function leadSpot(r){
   return ok(...e) ? e : null;
 }
 // "still talking" while the words are coming out, and a beat after; then he can run with the bubble still up (a long room-done line, rooms 1-8, mustn't keep him standing for half a minute)
-function stillTalking(m){ const b = m.userData.bubble, T = b && b.userData.type; return !!b && (!T || T.shown < T.n || T.t < 2000); }
+function stillTalking(m){ const b = m.userData.bubble, T = b && b.userData.type; return !!b && (!T || (!T.go || T.unwatched ? T.waited + (T.go ? T.t : 0) < 2000 : T.shown < T.n || T.t < 2000)); }   // (words nobody is looking at yet never hold him for more than 2 s)
 const LEAD_STORY_WAIT = 30000, LINGER_BACK = 40000;   // (LINGER_BACK: you stayed in a finished room, him out of sight: he comes back to its way-out doorway)   // how long he waits by the next door, with you still behind, before he comes back for a story that's due
 function guideLead(dt, m, u, d, mx, my, px, py){
   if (A.act === APE_ACT ? (!A.apeMet || A.ride || A.rode) : A.act === FUN_ACT ? (!A.baroldBack || !!A.gRide || !!A.funEnd || !!A.chase || A.funDone) : A.act === MAYA_ACT ? mayaNoLead() : A.act === UNI_ACT ? uniNoLead() : (A.act !== 1 || !A.doorTrapOff || A.launching || A.launched) || !m.visible) return false;   // (the Ape Planet too: he runs on to the next test)
@@ -14639,7 +14663,7 @@ function pitMove(r, fx, fy, tx, ty){ const t = r.troop, a = troopIn(t.pen, fx, f
 function zooReset(r){ zooDrop(); Object.assign(ZOO_RT, {room:r, open:false, out:0, t:0, said:new Set(), next:0, fired:false, quiet:0, visit:null, visited:false, visitSeen:false, homeAt:0}); zooDoor(r, false); }
 function zooDrop(){ if (ZOO_RT.visit && ZOO_RT.visit.m.parent) ZOO_RT.visit.m.parent.remove(ZOO_RT.visit.m); ZOO_RT.visit = null; if (ZOO_RT.plaque && ZOO_RT.plaque.parent) ZOO_RT.plaque.parent.remove(ZOO_RT.plaque); ZOO_RT.plaque = null; ZOO_RT.room = null; ZOO_RT.open = false; }
 // one line at a time, with room to land: each waits for the last to be read and a quiet gap after it (Tom, 9 Nov night: "a bit ADHD")
-function zooSay(k, text, minGap, help){ const z = ZOO_RT, now = A.clock || 0; if (z.said.has(k) || now < z.quiet) return false; z.said.add(k); if (help) baroldHelp(text, READ_MS(text.split(' ').length)); else monkeySay(text, READ_MS(text.split(' ').length)); z.quiet = now + READ_MS(text.split(' ').length) + (minGap || 2500); return true; }
+function zooSay(k, text, minGap, help){ const z = ZOO_RT, now = A.clock || 0; if (z.said.has(k) || now < z.quiet) return false; z.said.add(k); if (help) baroldHelp(text, 0); else monkeySay(text, 0); z.quiet = now + READ_MS(text.split(' ').length) + (minGap || 2500); return true; }
 function zooDoor(r, open){ const d = PIT.doors[r.id]; if (!d) return; d.userData.open = open; if (d.userData.peek) d.userData.peek.visible = !open; if (!open){ d.userData.k = 0; d.children[0].rotation.y = 0; } }
 // ---- the EMPEROR's visit (novice r9e 40-41 and r9f 51, room 9: with the GATE wired first, "GATE OPEN!" felt like winning while the GOLD PENGUIN
 // was still dark: nothing in the room showed a second job; the other order shows it (sardines fly into a pit nobody can get to)). The room's own
@@ -14970,7 +14994,7 @@ function sayOn(m, text, ms){
   if (text && A.on){ const N = A.bubbleN || (A.bubbleN = {}), n = N[text] = (N[text] || 0) + 1, p = m.position; if (n > 3 && !playerSees(p.x, p.y + .8, p.z, .95)) return; }
   const u = m.userData; if (u.bubble){ m.remove(u.bubble); u.bubble = null; }
   if (!text || DLG.on) return;   // (one voice at a time: monkey chatter never talks over the dialogue box)
-  const s = m.scale.x || 1, opt = {tail:true, scale:.9, depth:true}, b = textSprite(text, Object.assign({show:bubbleWhole({text, shown:1}, 1)}, opt));
+  const s = m.scale.x || 1, opt = {tail:true, scale:.9, depth:true}, b = textSprite(text, Object.assign({show:1}, opt));
   const h = b.scale.y; b.scale.multiplyScalar(1/s); b.position.y = (Math.max(1.25*s, modelTop(m)) + h/2 + .12)/s; m.add(b); u.bubble = b;   // (fix round 4: over the top of the speaker's own head, never behind it: run 4's s0014, s0049)
   clearTimeout(u.timer); typeBubble(b, text, opt, ms || 3500, () => { if (u.bubble === b){ m.remove(b); u.bubble = null; } });
 }
@@ -16714,7 +16738,7 @@ function problemReport(note){
     device:{ua:navigator.userAgent, screen:[screen.width, screen.height], window:[innerWidth, innerHeight], dpr:devicePixelRatio, touch:'ontouchstart' in window},
     where:{inGame:!!A.on, act:A.act || 0, at:QA.shotWhere || plogWhere(), layout:typeof LAYOUT !== 'undefined' ? LAYOUT : ''},
     screenshot:QA.shot || qaShot(), screenshotAt:QA.shotAt ? new Date(QA.shotAt).toISOString() : null,
-    slot:slot ? {name:slot.name, id:slot.id} : null, save, settings:{volume:VOL, bright:!!S.bright, a11y:typeof A11Y !== 'undefined' ? A11Y : null},
+    slot:slot ? {name:slot.name, id:slot.id} : null, save, settings:{volume:VOL, bright:!!S.bright, reading:readSpeed, a11y:typeof A11Y !== 'undefined' ? A11Y : null},
     errors:QA.errors.slice(), shown:FEED.slice(-150), playlog:plogReportAll()};
 }
 function openProblem(){
@@ -20983,16 +21007,27 @@ function placeMonkey(room){
 const BAGS = {};
 function bag(key, lines){ let b = BAGS[key]; if (!b || !b.left.length){ const last = b && b.last; b = BAGS[key] = {left:lines.slice().sort(() => Math.random() - .5), last}; if (b.left.length > 1 && b.left[0] === last) b.left.push(b.left.shift()); } const l = b.left.shift(); b.last = l; return l; }
 // ---- speech that types out word by word, at a pace a 7-year-old can read ----
-const READ_MS = words => 1600 + words*480;            // how long a finished line stays up
-// a line comes a whole sentence at a time, at the old word pace: never cut off mid-sentence (round 26, legs-run27h s0009)
-const dlgSentEnd = (w, n) => { for (let i = Math.max(1, n); i < w.length; i++) if (/[.!?:]["')]*$/.test(w[i - 1])) return i; return w.length; };
-const TYPE_MS = 105;                                  // one word every ~0.1 s
+const readPace = () => READ_SPEEDS[readSpeed].pace;                          // ms a word
+const readScale = ms => ms*READ_SPEEDS[readSpeed].f;
+const READ_HOLD = () => readScale(1600);                                        // how long a line stays once its last word is in
+const READ_MS = words => words*readPace() + READ_HOLD();                        // a line's whole time on screen
+const typedWords = (t, n) => Math.min(n, 1 + Math.floor(t / readPace()));       // one word at a time
+const READ_WAIT_MS = 4000;                                                      // words never wait longer than this to be looked at
+// is a camera move still pulling your view to the line's speaker? (the words start when it has got there)
+function camPulling(){
+  if (!inFP() || CINE.on) return false;
+  if (BEAT.turn) return true;
+  const b = BEAT.cur; if (b && b.dlg && DLG.on && !b.seen && !b.offers && !reduceMotion && !b.opt.still && !b.opt.noTurn){ const p = beatPos(b.target); if (p && !playerSees(p.x, p.y, p.z, .8)) return true; }   // (its turn is about to start)
+  if (A.lookTo && DLG.on && !A.lookLet && (A.clock || 0) - (A.lookToAt || 0) <= 2500){ const c = cellPos(A.lookTo[0], A.lookTo[1]), d = Math.atan2(-(c.x - P.x), -(c.z - P.z)) - P.yaw; if (Math.hypot(c.x - P.x, c.z - P.z) >= .6 && Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) > .15) return true; }
+  return !!(A.whyCam && DLG.on && A.whyCam.k < 1);
+}
+// is a bubble in your view? (the title, the Lab, the view from above and a film show it to you anyway)
+const _bon = new THREE.Vector3();
+function bubbleInView(b){ if (!A.on || !inFP() || CINE.on) return true; b.getWorldPosition(_bon); return b.visible && playerSees(_bon.x, _bon.y, _bon.z, 1); }
 const BUBBLES = new Set();
-function typeBubble(b, text, opt, ms, done){ const n = String(text).split(' ').length; b.userData.text = text; b.userData.type = {text, opt, n, shown:1, t:0, hold:Math.max(ms || 0, READ_MS(n)), done}; BUBBLES.add(b); }
-// a bubble never shows half a sentence (Novice run 3: a bubble that only said "Stuck? Click the" looked like a broken sign): it types a
-// whole sentence at a time, the first one at once; its box is already the size of the whole text, wrapped
-function bubbleWhole(T, want){ if (!T.ends){ T.ends = []; String(T.text).split(' ').forEach((w, i, a) => { if (/[.!?:]["')]*$/.test(w) || i === a.length - 1) T.ends.push(i + 1); }); }
-  let k = T.ends[0]; for (const e of T.ends) if (e <= want) k = e; return Math.max(T.shown, k); }
+// (ms: a caller's own wish for how long it stays in all, scaled by the reading speed like everything else)
+function typeBubble(b, text, opt, ms, done){ const n = String(text).split(' ').length; b.userData.text = text; b.userData.type = {text, opt, n, shown:1, t:0, go:false, waited:0, hold:Math.max(READ_HOLD(), readScale(ms || 0) - (n - 1)*readPace()), done}; BUBBLES.add(b); }
+// its box is already the size of the whole text, wrapped, so it never jumps as the words come
 // a speech bubble never fills the screen (it is drawn over everything: from a step away it lay across the middle of the screen, over the
 // signs and the work; Novice run 5 backed up right against Barold, s0088): close up it shrinks to at most a fifth of the screen's height,
 // and right on top of you it goes (the words are in the line at the bottom too)
@@ -21056,8 +21091,10 @@ function bubbleKeep(b){
 }
 function bubblesFrame(dt){   // each new word redraws the same canvas and texture (no new texture per word)
   BUBBLES.forEach(b => { const T = b.userData.type; if (!T || !b.parent){ BUBBLES.delete(b); if (T && (T.shown < T.n || T.t < T.hold)) T.superseded = true; bubbleMissCheck(b); return; }   // (taken down early for a newer line: that one says what's going on now)
-    T.t += dt; bubbleSeenFrame(b, T, dt); bubbleSize(b); bubbleFit(b); bubbleKeep(b);
-    if (T.shown < T.n){ const want = bubbleWhole(T, Math.min(T.n, 1 + Math.floor(T.t / TYPE_MS))); if (want !== T.shown){ T.shown = want; drawBubble(b.material.map.image, T.text, Object.assign({show:want}, T.opt)); b.material.map.needsUpdate = true; } if (T.shown >= T.n) T.t = 0; }
+    bubbleSeenFrame(b, T, dt); bubbleSize(b); bubbleFit(b); bubbleKeep(b);
+    if (!T.go){ T.waited += dt; T.go = !camPulling() && bubbleInView(b); if (!T.go && T.waited >= READ_WAIT_MS) T.go = T.unwatched = true; if (!T.go) return; }   // (no typing, no clock, until you can see who is talking)
+    T.t += dt;
+    if (T.shown < T.n){ const want = typedWords(T.t, T.n); if (want !== T.shown){ T.shown = want; drawBubble(b.material.map.image, T.text, Object.assign({show:want}, T.opt)); b.material.map.needsUpdate = true; } if (T.shown >= T.n) T.t = 0; }
     else if (T.t > T.hold){ BUBBLES.delete(b); bubbleMissCheck(b); T.done && T.done(); } });
 }
 // conversations go in a dialogue box at the bottom: tap (or click, or Enter) to finish the line, tap again for the next
@@ -21072,7 +21109,11 @@ function dlgEnd(){ if (DLG.on) DLG.endAt = A.clock || 0; { const el = $('#dlg');
 // stop talking NOW (menu, new act, walked out of a demo): no done step, the demo's levers go back, your view is yours again. all: drop the queue too
 function dlgCancel(all){ const u = DLG.on && DLG.undo; dlgEnd(); u && u(); whyFocus(null); if (all){ DLG.wait = []; A.whyAt = null; } else dlgNext(); }
 function dlgNext(){ const w = !DLG.on && DLG.wait.shift(); if (w) dlgStart(...w); }
-function dlgShow(){ const [who, text, hook] = DLG.q[DLG.i]; if (hook) hook(); nudgeNewer(); DLG.shownAt = performance.now(); DLG.t = 0; DLG.age = 0; DLG.words = String(text).split(' '); DLG.shown = dlgSentEnd(DLG.words, 1); $('#dlgWho').textContent = who; $('#dlgTxt').textContent = DLG.words.slice(0, DLG.shown).join(' '); $('#dlgMore').hidden = true; { const w = $('#dlgWait'); if (w) w.hidden = true; } dlgNudge(false); bubblesClear(); $('#dlg').hidden = false; feed('say', who + ': ' + text); beatLine();
+// The whole line goes in the box at once, a span a word, the words to come unseen: the box never jumps, and a screen reader hears the line
+// whole, once (showing a word only changes its class, which is not read again)
+function dlgText(){ const el = $('#dlgTxt'); el.textContent = ''; DLG.words.forEach((w, i) => { const s = document.createElement('span'); s.textContent = (i ? ' ' : '') + w; if (i >= DLG.shown) s.className = 'dlgRest'; el.appendChild(s); }); }
+function dlgReveal(){ [...$('#dlgTxt').children].forEach((s, i) => { if (i < DLG.shown) s.removeAttribute('class'); }); }
+function dlgShow(){ const [who, text, hook] = DLG.q[DLG.i]; if (hook) hook(); nudgeNewer(); DLG.shownAt = performance.now(); DLG.t = 0; DLG.age = 0; DLG.go = false; DLG.waited = 0; DLG.words = String(text).split(' '); DLG.hold = READ_HOLD(); DLG.shown = 1; $('#dlgWho').textContent = who; dlgText(); $('#dlgMore').hidden = true; { const w = $('#dlgWait'); if (w) w.hidden = true; } dlgNudge(false); bubblesClear(); $('#dlg').hidden = false; feed('say', who + ': ' + text); beatLine();
   if (who === GUIDE && A.monkey) A.monkey.userData.hop = 1; else if (A.captain && /Captain|Parrot/.test(who)) A.captain.userData.hop = 1; else if (A.hosts && A.hosts[who]) A.hosts[who].userData.hop = 1; if (/Parrot/.test(who)) sfx.ook(900); else sfx.click(); }
 // Skip mashing (Tom, 11 Oct: "Max is mashing the skip button on text again, slow him down slightly"): a line can't be moved on until
 // it has been up a moment, a little longer for a longer line (like the crash film's CRASH_MIN). Presses before then do nothing: they
@@ -21085,15 +21126,17 @@ function dlgMoreSet(){ const more = $('#dlgMore'), w = $('#dlgWait'); if (!more)
   if (wait && w.hidden){ w.style.setProperty('--wait', Math.max(0, DLG_MIN_MS(DLG.words.length) - (DLG.age || 0)) + 'ms'); const i = w.firstChild; if (i){ i.style.animation = 'none'; void i.offsetWidth; i.style.animation = ''; } }
   w.hidden = !wait; if (!wait) w.classList.remove('nope'); }
 // force: moves on now (the box moving on by itself, and the tests' tapBarold shortcut; a player's press never forces)
-function dlgAdvance(force){ if (!DLG.on) return false; if (DLG.shown < DLG.words.length){ DLG.shown = DLG.words.length; $('#dlgTxt').textContent = DLG.words.join(' '); dlgMoreSet(); DLG.t = 0; return true; }
+function dlgAdvance(force){ if (!DLG.on) return false; if (DLG.shown < DLG.words.length){ DLG.shown = DLG.words.length; dlgReveal(); dlgMoreSet(); DLG.go = true; DLG.t = 0; DLG.hold = READ_MS(DLG.words.length); return true; }
   if (!force && !dlgReady()){ const w = $('#dlgWait'); if (w && !w.hidden){ w.classList.remove('nope'); void w.offsetWidth; w.classList.add('nope'); } return true; }   // (an eaten press: the bar gives a little shake, "not yet")   // (too soon: the press is eaten, so it doesn't build or jump either. Not kept: Tom's mashing rule, test-lever. Run 2's "two taps" was the opening film's lines: cineTap keeps them)
   if (beatWaiting()){ beatOffer(); return true; }
   DLG.i++; if (DLG.i >= DLG.q.length){ const d = DLG.done; dlgEnd(); d && d(); dlgNext(); return true; } dlgShow(); return true; }
-function dlgFrame(dt){ if (!DLG.on){ if (DLG.held && $('#why').hidden && !CARDQ.length){ DLG.held = false; dlgNext(); } return; } DLG.t += dt; DLG.age = (DLG.age || 0) + dt;
+function dlgFrame(dt){ if (!DLG.on){ if (DLG.held && $('#why').hidden && !CARDQ.length){ DLG.held = false; dlgNext(); } return; } DLG.age = (DLG.age || 0) + dt;
+  if (!DLG.go){ DLG.waited += dt; DLG.go = DLG.waited >= READ_WAIT_MS || !camPulling(); if (!DLG.go) return; }   // (the box is up at once; its words wait for a view that is still turning to the speaker)
+  DLG.t += dt;
   if (DLG.shown >= DLG.words.length && $('#dlgMore').hidden && (dlgReady() || ($('#dlgWait') && $('#dlgWait').hidden))) dlgMoreSet();   // (it can be moved on now: the arrow takes the bar's place)
-  if (DLG.shown < DLG.words.length){ const want = dlgSentEnd(DLG.words, Math.min(DLG.words.length, 1 + Math.floor(DLG.t / TYPE_MS))); if (want !== DLG.shown){ DLG.shown = want; $('#dlgTxt').textContent = DLG.words.slice(0, want).join(' '); } if (DLG.shown >= DLG.words.length){ dlgMoreSet(); DLG.t = 0; } }
-  else if (DLG.q.hold && A.act === 1 && !A.solved.size){ if (DLG.t > READ_MS(DLG.words.length) && !$('#dlg').classList.contains('nudge')) dlgNudge(true); }   // the opening's important lines wait for you: still there after a good read? the box bounces and says how to clear it
-  else if (DLG.t > READ_MS(DLG.words.length) + (dlgSoft() ? 2500 : 6000) && !beatWaiting()){ dlgNudge(false); dlgAdvance(true); }   // nobody tapping? (a held line whose room got solved is stale: it goes like any other) it moves on by itself, eventually
+  if (DLG.shown < DLG.words.length){ const want = typedWords(DLG.t, DLG.words.length); if (want !== DLG.shown){ DLG.shown = want; dlgReveal(); } if (DLG.shown >= DLG.words.length){ dlgMoreSet(); DLG.t = 0; } }
+  else if (DLG.q.hold && A.act === 1 && !A.solved.size){ if (DLG.t > DLG.hold && !$('#dlg').classList.contains('nudge')) dlgNudge(true); }   // the opening's important lines wait for you: still there after a good read? the box bounces and says how to clear it
+  else if (DLG.t > DLG.hold + readScale(dlgSoft() ? 2500 : 6000) && !beatWaiting()){ dlgNudge(false); dlgAdvance(true); }   // nobody tapping? (a held line whose room got solved is stale: it goes like any other) it moves on by itself, eventually
 }
 function dlgNudge(on){ const el = $('#dlg'); if (!el) return; el.classList.toggle('nudge', on); if (on) el.dataset.nudge = padMode ? 'Press ' + PN(padOK()) + ' when you\'ve read it' : lastTouch ? 'Tap here when you\'ve read it' : 'Click (or press E) when you\'ve read it'; }
 // a "soft" box (Barold telling you something while you play): it's in the dialogue box so you can't miss it, but clicks in the world still build;
@@ -21310,7 +21353,7 @@ function monkeySay(text, ms, again){
   if (tut){ MK0.userData.bubble = null; return; }   // the tutorial panel is already saying it
   if (DLG.on){ MK0.userData.bubble = null; BUB_WAIT.q = [text, ms, A.clock || 0]; return; }   // a conversation is in the box: this waits its turn
   if (A.on && !$('#why').hidden && !$('#hud').hidden){ MK0.userData.bubble = null; BUB_WAIT.q = [text, ms, A.clock || 0, true]; return; }   // (and a card: forest fix round 7, forest-run7 s0096, Barold's win line half behind the Gate Card; it comes when the card goes)
-  const opt = {tail:true, scale:innerWidth < 600 ? .7 : 1}, b = textSprite(text, Object.assign({show:bubbleWhole({text, shown:1}, 1)}, opt)); b.position.y = 1.55 + b.scale.y/2; MK0.add(b); MK0.userData.bubble = b; MK0.userData.bubbleText = text;
+  const opt = {tail:true, scale:innerWidth < 600 ? .7 : 1}, b = textSprite(text, Object.assign({show:1}, opt)); b.position.y = 1.55 + b.scale.y/2; MK0.add(b); MK0.userData.bubble = b; MK0.userData.bubbleText = text;
   MK0.userData.hop = 1;
   clearTimeout(MK0.userData.timer);
   typeBubble(b, text, opt, ms, () => { if (MK0 && MK0.userData.bubble === b){ MK0.remove(b); MK0.userData.bubble = null; } });
@@ -33013,7 +33056,7 @@ window.__game = {
       const rc = new THREE.Raycaster(e, p.clone().sub(e).normalize(), 0, d - .1), hit = rc.intersectObjects([cellRoot, wallRoot], true).some(h => h.object.visible !== false && !(h.object.material && h.object.material.transparent && h.object.material.opacity < .5));
       return {word:m.userData.word, cell:cellAtWorld(p.x, p.z), facing:+(n.dot(v.normalize())).toFixed(2), blocked:hit, side:!!m.userData.plaqueSide}; }); },
     troopPlan(id){ const r = ROOMS.find(q => q.id === id); return r && r.troop ? {roamOff:r.troop.roamOff || null, food:r.troop.food || null} : null; },   // (a1 polish: room 10's play squares and its banana run; test-a1-polish.js)
-    flashInfo(){ return FLASH.list.map(m => ({cell:m.userData.cell.slice(), keep:m.userData.flash.keep, beam:!!m.userData.beam})); },
+    flashInfo(){ return FLASH.list.map(m => ({cell:m.userData.cell.slice(), keep:m.userData.flash.keep, beam:!!m.userData.beam, far:!!m.userData.farGlow})); },
     endArrow(x, y){ const c = at(x, y), g = cellGroups[y*NX + x]; let m = null; if (g) g.traverse(o => { if (o.geometry === DUST_END_GEO) m = o; }); if (!m || !c || !(c.endDir >= 0)) return null;   // (Lane Q: how far the END's head reaches toward where it points (.5 = the square's edge), and its colour)
       m.updateWorldMatrix(true, false); const bb = new THREE.Box3().setFromObject(m), p = cellPos(x, y), [dx, dz] = DIRS[c.endDir]; return {dir:c.endDir, reach:dx > 0 ? bb.max.x - p.x : dx < 0 ? p.x - bb.min.x : dz > 0 ? bb.max.z - p.z : p.z - bb.min.z, color:m.material.color.getHex(), pw:c.pw}; },
     enter(id){ const r = ROOMS.find(q => q.id === id); if (!r) return null; const v = doorView(r); this.tp(v.x, v.y); faceIn(r); stepFP(0); return [v.x, v.y]; },   // (stand in a room's door facing in, as the game puts you there: the playtests' room starts)
@@ -33085,6 +33128,7 @@ window.__game = {
     monkeyFaint(){ return !!(A.monkey && A.monkey.userData.faint > 0); },
     r14(){ const m = A.monkey, u = m && m.userData; return {lead:A.stairLead ? Object.assign({}, A.stairLead) : null, foot:STEPS_FOOT.slice(), fires:STEPS_FIRES.map(q => q.slice()), footCalls:A.footCalls || 0, fetches:A.stairFetches || 0, giftBags:A.giftBags || 0, bagFlying:!!A.giftBag, lampFlashes:A.lampFlashes || 0, flashOn:!!(A.lampFlash && A.lampFlash.visible), lampPlaque:!!(tut && tut.demo && tut.demo.plaque && tut.demo.plaque.parent) || !!(A.playDemo && A.playDemo.plaque && A.playDemo.plaque.parent), stripsFolded:A.hintStripsFolded || 0, path:u && u.path ? u.path.length : 0, follow:!!(u && u.follow), outline:outline.visible, preview:previewRoot.children.length, hc:hoverCell ? [hoverCell.x, hoverCell.y] : null, waitMs:A.stairWaitMs || 0, seen:!!(m && seenAt(m.position.x, m.position.z)), xz:m ? [m.position.x, m.position.z] : null}; }, quiet(x, y){ return quietGround(x, y); },   // (round 14: test-opening-r14.js)
     // opening fix round 16: the fires at the steps' foot, the poster's place, the map thief's catches and leaves, where Barold is on the screen
+    reading(){ return {speed:readSpeed, pace:readPace(), hold:READ_HOLD(), pulling:camPulling(), dlg:{on:DLG.on, shown:DLG.shown, n:DLG.on ? DLG.words.length : 0, t:DLG.t, go:DLG.go}, bubbles:[...BUBBLES].map(b => { const T = b.userData.type; return {text:T.text, shown:T.shown, n:T.n, t:T.t, hold:T.hold, go:T.go, waited:T.waited}; })}; }, readMs(n){ return READ_MS(n); },
     r17say(t, ms){ monkeySay(t, ms || 8000); },
     crumbs(){ return ((A.wf && A.wf.crumbs) || []).filter(m => m.parent && m.visible).map(m => { const [x, y] = cellAtWorld(m.position.x, m.position.z); return [x, y]; }); },
     splitBeat(){ return {on:SPLIT.on, pending:SPLIT.pending, ring:!!SPLIT.ring, misses:SPLIT.misses, dust:(r => { const c = r && splitDust(r); return c ? [c.x, c.y] : null; })(SPLIT.r || ROOMS.find(q => q.id === 9))}; }, splitTapCell(x, y){ return splitTapCell(x, y); }, splitEnd(){ splitEnd(); },   // (test-room9-pit: the split beat)
